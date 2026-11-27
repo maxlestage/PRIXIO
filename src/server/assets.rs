@@ -111,6 +111,11 @@ fn mark_at(x: f32, y: f32, unit: f32) -> (f32, f32) {
 /// A square icon: the mark on its blue-to-violet gradient. `scale` shrinks the mark
 /// (for the maskable icon, whose edges may be cut).
 fn icon(size: u32, rounded: bool, scale: f32) -> Vec<u8> {
+    png(size, size, &icon_pixels(size, rounded, scale))
+}
+
+/// The RGBA pixels of [`icon`].
+fn icon_pixels(size: u32, rounded: bool, scale: f32) -> Vec<u8> {
     let unit = 64.0 / size as f32;
     let mut pixels = Vec::with_capacity((size * size * 4) as usize);
     for py in 0..size {
@@ -135,7 +140,18 @@ fn icon(size: u32, rounded: bool, scale: f32) -> Vec<u8> {
             ]);
         }
     }
-    png(size, size, &pixels)
+    pixels
+}
+
+/// The icon of the iOS app on the App Store: 1024 pixels, full bleed (iOS rounds the
+/// corners itself) and without an alpha channel, which App Store Connect refuses.
+pub fn app_store_icon() -> Vec<u8> {
+    let rgba = icon_pixels(1024, false, 0.86);
+    let rgb: Vec<u8> = rgba
+        .chunks_exact(4)
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    encode(1024, 1024, &rgb, png::ColorType::Rgb)
 }
 
 /// The letters of PRIXIO, five dots wide and seven high.
@@ -236,9 +252,14 @@ fn og_image() -> Vec<u8> {
 
 /// RGBA pixels as a PNG file.
 fn png(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
+    encode(width, height, pixels, png::ColorType::Rgba)
+}
+
+/// Pixels of `colour` type as a PNG file.
+fn encode(width: u32, height: u32, pixels: &[u8], colour: png::ColorType) -> Vec<u8> {
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, width, height);
-    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_color(colour);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.set_compression(png::Compression::High);
     // Writing to memory cannot fail, and the size given is the size of the pixels.
@@ -269,6 +290,15 @@ mod tests {
             assert_eq!(image[..8], SIGNATURE);
             assert_eq!(size(&image), expected);
         }
+    }
+
+    #[test]
+    fn the_app_store_icon_has_no_alpha_channel() {
+        let image = app_store_icon();
+        assert_eq!(image[..8], SIGNATURE);
+        assert_eq!(size(&image), (1024, 1024));
+        // IHDR: bit depth 8, colour type 2 (RGB, no alpha).
+        assert_eq!((image[24], image[25]), (8, 2));
     }
 
     #[test]

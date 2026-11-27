@@ -7,90 +7,12 @@ taken by another account is skipped. The team ID is the seedId Apple gives the
 bundle ID (the prefix of the App ID).
 """
 
-import base64
-import json
 import os
-import re
-import sys
-import time
-import urllib.error
-import urllib.request
 
-import jwt
+from asc import call, errors, fail, summary
 
-API = "https://api.appstoreconnect.apple.com/v1"
 GUESS = os.environ.get("TEAM_ID_GUESS", "").strip()
 
-
-def fail(message):
-    print(f"::error::{message}")
-    sys.exit(1)
-
-
-def private_key(raw):
-    """The PEM key, whether the secret holds the file, its base64, or its body only."""
-    raw = raw.strip().replace("\\n", "\n")
-    if "BEGIN" in raw:
-        return raw
-    try:
-        decoded = base64.b64decode(raw).decode()
-        if "BEGIN" in decoded:
-            return decoded
-    except (ValueError, UnicodeDecodeError):
-        pass
-    body = re.sub(r"\s+", "", raw)
-    lines = "\n".join(body[i : i + 64] for i in range(0, len(body), 64))
-    return f"-----BEGIN PRIVATE KEY-----\n{lines}\n-----END PRIVATE KEY-----\n"
-
-
-def token():
-    key_id = os.environ.get("ASC_KEY_ID", "").strip()
-    issuer = os.environ.get("ASC_ISSUER_ID", "").strip()
-    p8 = os.environ.get("ASC_KEY_P8", "")
-    missing = [n for n, v in [("ASC_KEY_ID", key_id), ("ASC_ISSUER_ID", issuer), ("ASC_KEY_P8", p8)] if not v.strip()]
-    if missing:
-        fail(f"Missing secrets in this repository: {', '.join(missing)} (Settings → Secrets and variables → Actions).")
-    now = int(time.time())
-    try:
-        return jwt.encode(
-            {"iss": issuer, "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
-            private_key(p8),
-            algorithm="ES256",
-            headers={"kid": key_id, "typ": "JWT"},
-        )
-    except Exception as error:  # noqa: BLE001 - any key problem ends here
-        fail(f"ASC_KEY_P8 is not a valid App Store Connect key (.p8): {error}")
-
-
-def call(method, path, body=None):
-    request = urllib.request.Request(
-        f"{API}{path}",
-        method=method,
-        data=json.dumps(body).encode() if body else None,
-        headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.status, json.loads(response.read() or b"{}")
-    except urllib.error.HTTPError as error:
-        try:
-            return error.code, json.loads(error.read() or b"{}")
-        except ValueError:
-            return error.code, {}
-
-
-def errors(payload):
-    return "; ".join(e.get("detail") or e.get("title", "") for e in payload.get("errors", [])) or "no detail"
-
-
-def summary(lines):
-    path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if path:
-        with open(path, "a", encoding="utf-8") as out:
-            out.write("\n".join(lines) + "\n")
-
-
-TOKEN = token()
 
 status, listing = call("GET", "/bundleIds?limit=200&fields[bundleIds]=identifier,name,platform,seedId")
 if status == 401:

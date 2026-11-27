@@ -24,8 +24,17 @@ fn main() -> std::io::Result<()> {
             println!("PRIXIO: {files} files written to {dir}");
             Ok(())
         }
+        // The icon of the iOS app, for its asset catalog.
+        Some("ios-icon") => {
+            let path = args.next().unwrap_or_else(|| "icon-1024.png".into());
+            std::fs::write(&path, prixio::server::assets::app_store_icon())?;
+            println!("PRIXIO: {path} written");
+            Ok(())
+        }
         Some(other) => {
-            eprintln!("unknown command {other:?}: run without arguments, or `export <dir>`");
+            eprintln!(
+                "unknown command {other:?}: run without arguments, `export <dir>` or `ios-icon <file>`"
+            );
             std::process::exit(2);
         }
         None => prixio::server::run(),
