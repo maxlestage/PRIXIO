@@ -154,6 +154,15 @@ def size_text(rng, size, lang):
     return rng.choice([f"{amount} {unit}", f"{amount}{unit}"])
 
 
+def colour_text(rng, key, l):
+    """A colour as stores write it: "bleu", "bleu nuit", "midnight black"."""
+    word = rng.choice(data.COLOURS[key][l])
+    if rng.random() < 0.3:
+        qualifier = rng.choice(data.COLOUR_QUALIFIERS[l])
+        return f"{qualifier} {word}" if l == 1 else f"{word} {qualifier}"
+    return word
+
+
 def typo(rng, text):
     """One letter dropped or two swapped, as thumbs do."""
     words = text.split()
@@ -191,11 +200,26 @@ def product_pieces(rng, product, lang, rich=True):
     if product["sizes"] and rng.random() < (0.5 if rich else 0.2):
         extras.append((size_text(rng, rng.choice(product["sizes"]), lang), "SIZE"))
     if product["colours"] and rng.random() < (0.35 if rich else 0.1):
-        extras.append((rng.choice(data.COLOURS[rng.choice(product["colours"])][l]), "COLOR"))
-    rng.shuffle(extras)
+        extras.append((colour_text(rng, rng.choice(product["colours"]), l), "COLOR"))
+    kind = product["type"]
+    screen = kind in ("phone", "foldable", "tablet", "laptop")
+    if rich and screen and rng.random() < 0.12:
+        extras.append((rng.choice(data.SCREENS), "SIZE"))
+    if rich and kind in ("phone", "foldable") and not any(tag == "STORAGE" for _, tag in extras) and rng.random() < 0.08:
+        # "8/256": memory, then storage, without a unit.
+        extras.append((rng.choice(["4", "6", "8", "12", "16"]), "O"))
+        extras.append((rng.choice(["64", "128", "256", "512"]), "STORAGE"))
+    else:
+        rng.shuffle(extras)
+    # Store listings: "5G", "Double SIM" and the like, anywhere after the name.
+    if rich and rng.random() < 0.3:
+        for _ in range(rng.choice([1, 1, 2])):
+            extras.insert(rng.randrange(len(extras) + 1), (rng.choice(data.LISTING_NOISE), "O"))
     pieces.extend(extras)
     if rich and rng.random() < 0.12:
         pieces.append((rng.choice(data.CONDITIONS[rng.choice(list(data.CONDITIONS))][l]), "COND"))
+        if rng.random() < 0.25:
+            pieces.append((rng.choice(["grade a", "grade b", "comme neuf", "très bon état", "like new", "como nuevo"]), "O"))
     return pieces, category
 
 
@@ -208,7 +232,7 @@ def generic_pieces(rng, kind, lang, brands):
     if brands and roll < 0.35:
         pieces.append((rng.choice(brands), "BRAND"))
     elif roll < 0.55:
-        pieces.append((rng.choice(data.COLOURS[rng.choice(list(data.COLOURS))][l]), "COLOR"))
+        pieces.append((colour_text(rng, rng.choice(list(data.COLOURS)), l), "COLOR"))
     elif roll < 0.62 and kind == "tv":
         pieces.append((size_text(rng, rng.choice(["43 pouces", "50 pouces", "55 pouces", "65 pouces", "75 pouces"]), lang), "SIZE"))
     elif roll < 0.62 and kind in ("phone", "ssd", "storage", "tablet", "laptop"):
@@ -412,24 +436,46 @@ def write_model(name, weights, bias, scale):
 
 
 def split_products(rng):
-    """One product in ten and one kind in ten are kept aside to measure the models on
-    names they have never seen."""
+    """One product in ten is kept aside, to measure the models on names they have
+    never seen. The kinds of products ("casque", "téléviseur"…) are a list the models
+    always know: none is kept aside."""
     products = list(data.PRODUCTS)
     rng.shuffle(products)
-    kinds = sorted(data.TYPES)
-    rng.shuffle(kinds)
-    cut_p, cut_k = len(products) // 10, len(kinds) // 10
-    return products[cut_p:], kinds[cut_k:], products[:cut_p], kinds[:cut_k]
+    cut = len(products) // 10
+    return products[cut:], sorted(data.TYPES), products[:cut], []
 
 
 def fit(examples):
     with_category = [e for e in examples if e["category"]]
-    rayon = quantize(*train_classifier(with_category, [e["category"] for e in with_category], data.CATEGORIES))
+    # Held back harder than the others: it then knows when it does not know, and says a
+    # department only when it is nearly always right.
+    rayon = quantize(*train_classifier(with_category, [e["category"] for e in with_category], data.CATEGORIES, decay=5e-5))
     intention = quantize(*train_classifier(examples, [e["intent"] for e in examples], INTENTS))
     perceptron = train_tagger(examples)
     scale = 32000.0 / max(float(np.abs(perceptron).max()), 1e-9)
     etiquettes = (np.round(perceptron * scale).astype(np.int16), np.zeros(len(TAGS), dtype=np.int16), scale)
     return rayon, intention, etiquettes
+
+
+SURE = 0.8
+
+
+def sureness(model, examples):
+    """Of the requests whose department the model is sure of (at least SURE): how
+    many it gets right, and what share of all requests they are."""
+    weights, bias, scale = model
+    right = sure = total = 0
+    for e in examples:
+        if not e["category"]:
+            continue
+        total += 1
+        logits = classify(e["tokens"], weights, bias) / scale
+        odds = np.exp(logits - logits.max())
+        best = int(odds.argmax())
+        if odds[best] / odds.sum() >= SURE:
+            sure += 1
+            right += data.CATEGORIES[best] == e["category"]
+    return right / max(sure, 1), sure / max(total, 1)
 
 
 def measure(models, examples):
@@ -452,9 +498,12 @@ def main():
     # 1. How good on products never seen: train without one in ten, test on those.
     seen_p, seen_k, unseen_p, unseen_k = split_products(rng)
     practice = build(rng, seen_p, seen_k, per_product=6, per_kind=30, per_intent=700)
-    exam = build(rng, unseen_p, unseen_k, per_product=4, per_kind=12, per_intent=40)
-    unseen = measure(fit(practice), exam)
+    exam = build(rng, unseen_p, unseen_k, per_product=8, per_kind=0, per_intent=60)
+    practised = fit(practice)
+    unseen = measure(practised, exam)
+    sure = sureness(practised[0], exam)
     print(f"on unseen products: rayon {unseen[0]:.1%}, intention {unseen[1]:.1%}, etiquettes {unseen[2]:.1%} ({len(exam)} requests)")
+    print(f"rayon, when sure (>= {SURE}): right {sure[0]:.1%}, on {sure[1]:.0%} of the requests")
 
     # 2. The models of the app: trained on everything.
     examples = build(rng, list(data.PRODUCTS), sorted(data.TYPES), per_product=8, per_kind=36, per_intent=900)
@@ -473,6 +522,8 @@ def main():
             "examples": len([e for e in examples if e["category"]]) if name == "rayon" else len(examples),
             "accuracy": round(float(accuracy), 4), "bytes": size,
         })
+    # The department model says a department only when it is sure.
+    described[0].update({"sure": SURE, "sureAccuracy": round(float(sure[0]), 4), "sureShare": round(float(sure[1]), 4)})
     with open(os.path.join(OUT, "models.json"), "w", encoding="utf-8") as out:
         json.dump({"models": described, "languages": LANGS, "units": data.UNITS}, out, ensure_ascii=False, indent=1)
 
@@ -490,6 +541,15 @@ def main():
     lexicon = {
         "colours": {key: {lang: words[i][0] for i, lang in enumerate(LANGS)} for key, words in data.COLOURS.items()},
         "colourWords": {key: sorted({" ".join(normalize(w)) for group in words for w in group}) for key, words in data.COLOURS.items()},
+        # Words that describe a kind of product, a colour or a condition: they name no
+        # product in particular.
+        "generic": sorted(
+            {token for value in data.TYPES.values() for group in value[1:] for word in group for token in normalize(word)}
+            | {token for words in data.COLOURS.values() for group in words for word in group for token in normalize(word)}
+            | {token for words in data.CONDITIONS.values() for group in words for word in group for token in normalize(word)}
+            | {token for group in data.COLOUR_QUALIFIERS for word in group for token in normalize(word)}
+            | {token for word in data.STOPWORDS + data.UNITS for token in normalize(word)}
+        ),
         "conditions": {key: sorted({" ".join(normalize(w)) for group in words for w in group}) for key, words in data.CONDITIONS.items()},
         "types": {key: {lang: value[1 + i][0] for i, lang in enumerate(LANGS)} for key, value in data.TYPES.items()},
     }

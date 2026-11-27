@@ -47,6 +47,20 @@ public struct Understanding: Sendable {
     public var isEmpty: Bool { tokens.isEmpty }
 }
 
+/// A request, or a store's listing, read by the three models and the catalog together:
+/// the product it names when the catalog has exactly that one, and its variant.
+public struct Reading: Sendable {
+    public let understanding: Understanding
+    /// The product of the catalog named, never a neighbour of it.
+    public let product: Product?
+    /// "256 Go", "1 To".
+    public let storage: String?
+    /// A colour key of `Lexicon.colours`.
+    public let colour: String?
+
+    public var category: String? { product?.category ?? understanding.category }
+}
+
 /// A trained model, for the page that presents them.
 public struct ModelInfo: Codable, Identifiable, Sendable {
     public let id: String
@@ -58,6 +72,11 @@ public struct ModelInfo: Codable, Identifiable, Sendable {
     /// Its share of right answers on products it had never seen.
     public let accuracy: Double
     public let bytes: Int
+    /// For the department model: how sure it must be to say a department, how often it
+    /// is then right, and on what share of the requests it is that sure.
+    public let sure: Double?
+    public let sureAccuracy: Double?
+    public let sureShare: Double?
 }
 
 private struct ModelsFile: Codable {
@@ -75,8 +94,11 @@ public final class Engine: Sendable {
     let intention: Classifier
     let etiquettes: Tagger
     let matcher: Matcher
+    /// How sure the department model must be to say a department.
+    public let sure: Double
     private let colourOf: [String: String]
     private let conditionOf: [String: Condition]
+    private let generic: Set<String>
 
     public enum LoadError: Error {
         case missing(String)
@@ -101,6 +123,7 @@ public final class Engine: Sendable {
         products = catalog.products
         lexicon = catalog.lexicon
         categories = try classes("rayon")
+        sure = described.models.first { $0.id == "rayon" }?.sure ?? 0.8
         rayon = Classifier(model: try HashedModel(named: "rayon", in: bundle), classes: categories)
         intention = Classifier(model: try HashedModel(named: "intention", in: bundle), classes: try classes("intention"))
         etiquettes = Tagger(
@@ -109,6 +132,7 @@ public final class Engine: Sendable {
         )
         matcher = Matcher(products: catalog.products)
 
+        generic = Set(catalog.lexicon.generic)
         var colourOf: [String: String] = [:]
         for (key, words) in catalog.lexicon.colourWords {
             for word in words { colourOf[word] = key }
@@ -166,10 +190,11 @@ public final class Engine: Sendable {
         let budget = Int(words(.price).joined()).flatMap { $0 > 0 && $0 < 1_000_000 ? $0 * 100 : nil }
         return Understanding(
             text: text, tokens: tokens, tags: tags,
-            category: department.confidence >= 0.5 ? department.label : nil,
+            category: department.confidence >= sure ? department.label : nil,
             categoryConfidence: department.confidence,
             intent: intent,
-            brand: phrase(.brand), model: phrase(.model), storage: phrase(.storage), size: phrase(.size),
+            brand: phrase(.brand), model: phrase(.model),
+            storage: storage(tokens: tokens, tags: tags) ?? phrase(.storage), size: phrase(.size),
             colour: words(.colour).lazy.compactMap { self.colour(of: $0) }.first,
             condition: words(.condition).lazy.compactMap { self.conditionOf[$0] }.first,
             budgetCents: budget, productTokens: productTokens, compared: compared
@@ -210,14 +235,108 @@ public final class Engine: Sendable {
         matcher.search(tokens, limit: limit).map { products[$0.product] }
     }
 
-    /// The product a request names, when one of the catalog is clearly it.
+    /// "256 Go" from the words of a request: a number and its unit wherever they are,
+    /// else the number the model read as a storage ("8/256").
+    private func storage(tokens: [String], tags: [Tag]) -> String? {
+        if let named = Words.storage(in: tokens) { return named }
+        let sizes: Set<String> = ["16", "32", "64", "128", "256", "512"]
+        return zip(tokens, tags).first { $0.1 == .storage && sizes.contains($0.0) }.map { "\($0.0) Go" }
+    }
+
+    /// Words that make another product of the same family: "iPhone 17 Pro" is neither
+    /// "iPhone 17" nor "iPhone 17 Pro Max".
+    static let variants: Set<String> = [
+        "pro", "max", "plus", "mini", "ultra", "air", "lite", "fe", "slim", "digital",
+        "edge", "fold", "flip", "se", "xl", "oled", "classic", "neo", "super", "ti", "xt",
+        "ii", "iii", "iv", "vi", "vii", "viii",
+    ]
+
+    /// The words that are a product's own: those of its name, its brand and its other
+    /// names that are neither numbers, lone letters, variant words, nor words for a kind
+    /// of product. A text that has none of them does not name it: "tablettes
+    /// lave-vaisselle" is no brand's in particular.
+    private func ownWords(of product: Product) -> Set<String> {
+        let all = Words.normalize(product.fullName) + product.alias.flatMap(Words.normalize)
+        return Set(Words.pieces(all)).filter {
+            $0.count > 1 && !$0.allSatisfy(\.isNumber) && !Self.variants.contains($0) && !generic.contains($0)
+        }
+    }
+
+    /// The ways a product is named, as pieces: its name (with its brand when the name
+    /// alone says little: "V15 Detect") and its other names.
+    private func namings(of product: Product) -> [[String]] {
+        let name = Words.normalize(product.name)
+        let telling = name.filter { $0.count >= 3 && $0.allSatisfy(\.isLetter) }
+        let main = telling.count >= 2 ? name : Words.normalize(product.fullName)
+        return ([main] + product.alias.map(Words.normalize)).map { Words.pieces($0) }
+    }
+
+    /// The product a request or a listing names, when the catalog has exactly that one.
+    ///
+    /// The search proposes the closest products; one is kept only if the text has every
+    /// number, every lone letter and every variant word of its name ("17", "a" of "9a",
+    /// "Pro", "Max"), most of its other words, and no variant word the name does not
+    /// have. "iPhone 17 Pro" is then never read as an "iPhone 17 Pro Max", nor a
+    /// "Galaxy A17" as a "Galaxy A16".
     public func exactProduct(for understanding: Understanding) -> Product? {
+        let said = Set(Words.pieces(understanding.tokens))
+        guard !said.isEmpty else { return nil }
+        let saidVariants = said.intersection(Self.variants)
+        // Words made of letters and digits: "15c", "s25", "a56".
+        let mixed = understanding.tokens.map { Set(Words.pieces($0)) }.filter { $0.count > 1 }
+        var best: (product: Product, covered: Double, length: Int)?
+        var candidates: [Int] = []
         let naming = zip(understanding.tokens, understanding.tags)
             .filter { $0.1 == .brand || $0.1 == .model || $0.1 == .type }
             .map(\.0)
-        guard let best = matcher.search(naming.isEmpty ? understanding.tokens : naming, limit: 1, minimum: 0.82).first
-        else { return nil }
-        return products[best.product]
+        for tokens in [naming, understanding.tokens] where !tokens.isEmpty {
+            for found in matcher.search(tokens, limit: 12, minimum: 0.15) where !candidates.contains(found.product) {
+                candidates.append(found.product)
+            }
+        }
+        for index in candidates {
+            let product = products[index]
+            let own = ownWords(of: product)
+            guard own.isEmpty || !own.isDisjoint(with: said) else { continue }
+            for name in namings(of: product) {
+                let wanted = Set(name)
+                // What the name cannot do without.
+                let needed = wanted.filter { $0.allSatisfy(\.isNumber) || $0.count == 1 || Self.variants.contains($0) }
+                guard needed.isSubset(of: said), saidVariants.isSubset(of: wanted) else { continue }
+                // "Redmi 15c" is not the "Xiaomi 15": a word that carries a number of the
+                // name must be in the name whole.
+                let numbers = wanted.filter { $0.allSatisfy(\.isNumber) }
+                guard mixed.allSatisfy({ $0.isDisjoint(with: numbers) || $0.isSubset(of: wanted) }) else { continue }
+                let telling = wanted.filter { $0.count >= 3 && $0.allSatisfy(\.isLetter) }
+                guard telling.isEmpty || !telling.isDisjoint(with: said) else { continue }
+                let covered = Double(wanted.intersection(said).count) / Double(wanted.count)
+                guard covered >= 0.6 else { continue }
+                if best == nil || (covered, name.count) > (best!.covered, best!.length) {
+                    best = (product, covered, name.count)
+                }
+            }
+        }
+        return best?.product
+    }
+
+    /// Reads a request, or a store's listing, with the three models and the catalog.
+    public func read(_ text: String) -> Reading {
+        let understanding = understand(Words.decodingEntities(text))
+        let product = exactProduct(for: understanding)
+        // A colour is a word the model read as one; else any colour word that is neither
+        // a brand nor part of the product's own name ("Red Dead Redemption").
+        let ownWords = Set(product.map { Words.normalize($0.fullName) + $0.alias.flatMap(Words.normalize) } ?? [])
+        let colour = understanding.colour
+            ?? zip(understanding.tokens, understanding.tags).lazy
+                .filter { $0.1 != .brand && !ownWords.contains($0.0) }
+                .compactMap { self.colour(of: $0.0) }
+                .first
+        return Reading(
+            understanding: understanding,
+            product: product,
+            storage: understanding.storage.flatMap { Words.storage(in: Words.normalize($0)) },
+            colour: colour
+        )
     }
 
     public func products(in category: String) -> [Product] {

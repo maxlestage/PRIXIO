@@ -112,11 +112,20 @@ struct FlowLayout: Layout {
 struct UnderstandingChips: View {
     let engine: Engine
     let understanding: Understanding
+    /// The product of the catalog the request names: it then gives the department, the
+    /// brand and the model, as the catalog writes them.
+    var product: Product?
+    /// The variant chosen on the page, when there is one to choose.
+    var storage: String?
+    var size: String?
+    var colour: String?
     private let t = Strings.current
 
     var body: some View {
         FlowLayout {
-            if let department = Department.of(understanding.category) {
+            if let product, let department = product.department {
+                Chip(text: department.name, symbol: department.symbol, filled: true)
+            } else if let department = Department.of(understanding.category) {
                 Chip(
                     text: "\(department.name) · \(Int((understanding.categoryConfidence * 100).rounded())) %",
                     symbol: department.symbol, filled: true
@@ -125,20 +134,20 @@ struct UnderstandingChips: View {
             if understanding.intent != .product {
                 Chip(text: understanding.intent.label, symbol: "sparkles", tint: Theme.amber)
             }
-            if let brand = understanding.brand {
+            if let brand = product?.brand ?? understanding.brand {
                 Chip(text: brand, symbol: "building.2", tint: Theme.accent)
             }
-            if let model = understanding.model {
+            if let model = product?.name ?? understanding.model {
                 Chip(text: model, symbol: "tag", tint: Theme.mint)
             }
-            if let storage = understanding.storage {
+            if let storage = product == nil ? understanding.storage : storage {
                 Chip(text: storage, symbol: "internaldrive")
             }
-            if let size = understanding.size {
+            if let size = product == nil ? understanding.size : size {
                 Chip(text: size, symbol: "ruler")
             }
-            if let colour = understanding.colour {
-                Chip(text: engine.lexicon.colourName(colour), symbol: "paintpalette")
+            if let colour = product == nil ? understanding.colour : colour {
+                Chip(text: engine.lexicon.colourName(colour).capitalized, symbol: "paintpalette")
             }
             if let condition = understanding.condition {
                 Chip(text: condition.label, symbol: "arrow.triangle.2.circlepath", tint: Theme.violet)

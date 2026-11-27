@@ -95,6 +95,40 @@ public struct OpenMatch: Hashable, Identifiable, Sendable {
     public var id: String { product.code }
 }
 
+/// How a record of Open Prices stands to the variant asked of the same product.
+public enum Relation: Int, Sendable, Comparable {
+    /// Another storage: another price, shown apart.
+    case otherStorage
+    /// The storage asked, another colour.
+    case otherColour
+    /// The record does not say the storage or the colour asked.
+    case unspecified
+    /// The variant asked, or no variant asked.
+    case exact
+
+    public static func < (lhs: Relation, rhs: Relation) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// The prices seen for one variant of a product of the catalog: a record of Open Prices
+/// read by the models, so that it is known to be that product and which variant.
+public struct OpenOffer: Identifiable, Sendable {
+    public let record: OpenProduct
+    /// "256 Go", when the record says it.
+    public let storage: String?
+    /// A colour key, when the record says it.
+    public let colour: String?
+    public let summary: OpenSummary
+
+    public var id: String { record.code }
+
+    public func relation(toStorage asked: String?, colour askedColour: String?) -> Relation {
+        if let asked, let storage, storage != asked { return .otherStorage }
+        if let askedColour, let colour, colour != askedColour { return .otherColour }
+        if (asked != nil && storage == nil) || (askedColour != nil && colour == nil) { return .unspecified }
+        return .exact
+    }
+}
+
 /// What the prices of a product say, once reduced to the last one of each store.
 public struct OpenSummary: Sendable {
     /// The last price of each store, cheapest first.
@@ -138,7 +172,7 @@ public struct OpenSummary: Sendable {
 /// identifier.
 public struct OpenPrices: Sendable {
     public static let site = "https://prices.openfoodfacts.org"
-    private static let agent = "PRIXIO/1.2 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
+    private static let agent = "PRIXIO/1.3 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
 
     public init() {}
 
@@ -277,6 +311,89 @@ public struct OpenPrices: Sendable {
             if Self.rank(found, named: named, storage: storage).contains(where: { $0.closeness == .exact }) { break }
         }
         return Array(Self.rank(found, named: named, storage: storage).prefix(limit))
+    }
+
+    /// The names to ask Open Prices for a product of the catalog. Stores write "Flip 7" as
+    /// often as "Flip7" and drop the family name ("Samsung Z Flip 7"): several spellings
+    /// are asked, and what comes back is read before it is kept.
+    static func requests(for product: Product) -> [String] {
+        let name = Words.normalize(product.name)
+        var requests: [String] = []
+        func add(_ words: [String]) {
+            let request = words.joined(separator: " ")
+            let telling = words.contains { $0.count >= 3 }
+            if words.count >= 1, telling, request.count >= 3, !requests.contains(request) { requests.append(request) }
+        }
+        add(name)
+        add(Words.pieces(name))
+        if name.count >= 3 {
+            add(Array(name.dropFirst()))
+            add(Words.pieces(Array(name.dropFirst())))
+        }
+        if name.count >= 3 { add(Array(name.dropLast())) }
+        for alias in product.alias.prefix(1) { add(Words.normalize(alias)) }
+        // "a56", "1000xm6": the word that carries the model number.
+        for word in name where word.count >= 3 && word.contains(where: \.isNumber) && word.contains(where: \.isLetter) {
+            add([word])
+        }
+        return Array(requests.prefix(6))
+    }
+
+    /// The prices seen for a product of the catalog, one entry per variant recorded. A
+    /// record is kept only when the models read it as that very product: an "iPhone 17
+    /// Pro Max" is never listed under the "iPhone 17 Pro". `nil` when Open Prices could
+    /// not be reached.
+    public func offers(for product: Product, engine: Engine, limit: Int = 8) async -> [OpenOffer]? {
+        var answered = false
+        var records: [OpenProduct] = []
+        await withTaskGroup(of: [OpenProduct]?.self) { group in
+            for request in Self.requests(for: product) {
+                group.addTask {
+                    guard let data = try? await self.get(Self.productsURL(named: request, size: 30)) else { return nil }
+                    return try? Self.decode(OpenProduct.self, from: data)
+                }
+            }
+            for await found in group {
+                guard let found else { continue }
+                answered = true
+                records.append(contentsOf: found)
+            }
+        }
+        guard answered else { return nil }
+
+        var seen: Set<String> = []
+        let kept = records
+            .filter { seen.insert($0.code).inserted }
+            .compactMap { record -> (OpenProduct, Reading)? in
+                let reading = engine.read(Self.text(of: record))
+                return reading.product?.id == product.id ? (record, reading) : nil
+            }
+            .sorted { ($0.0.priceCount ?? 0, $1.0.code) > ($1.0.priceCount ?? 0, $0.0.code) }
+            .prefix(limit)
+
+        var offers: [OpenOffer] = []
+        await withTaskGroup(of: OpenOffer?.self) { group in
+            for (record, reading) in kept {
+                group.addTask {
+                    guard let prices = try? await self.prices(for: record),
+                          let summary = OpenSummary(prices: prices)
+                    else { return nil }
+                    return OpenOffer(record: record, storage: reading.storage, colour: reading.colour, summary: summary)
+                }
+            }
+            for await offer in group {
+                if let offer { offers.append(offer) }
+            }
+        }
+        return offers.sorted { ($0.summary.lowest, $0.id) < ($1.summary.lowest, $1.id) }
+    }
+
+    /// The name of a record, with its brand when the name does not have it.
+    static func text(of record: OpenProduct) -> String {
+        let name = record.productName ?? ""
+        guard let brand = record.brands?.split(separator: ",").first.map(String.init), !brand.isEmpty else { return name }
+        let named = Set(Words.normalize(name))
+        return Words.normalize(brand).allSatisfy(named.contains) ? name : "\(brand) \(name)"
     }
 
     /// The prices of a product, most recent first.

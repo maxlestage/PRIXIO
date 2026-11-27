@@ -23,9 +23,12 @@
     "auto"
    ],
    "buckets": 16384,
-   "examples": 31210,
-   "accuracy": 0.6144,
-   "bytes": 557106
+   "examples": 31333,
+   "accuracy": 0.6286,
+   "bytes": 557106,
+   "sure": 0.8,
+   "sureAccuracy": 0.9404,
+   "sureShare": 0.4882
   },
   {
    "id": "intention",
@@ -39,8 +42,8 @@
     "alternative"
    ],
    "buckets": 16384,
-   "examples": 33732,
-   "accuracy": 0.9783,
+   "examples": 33840,
+   "accuracy": 0.9722,
    "bytes": 196636
   },
   {
@@ -58,8 +61,8 @@
     "PRICE"
    ],
    "buckets": 16384,
-   "examples": 33732,
-   "accuracy": 0.9044,
+   "examples": 33840,
+   "accuracy": 0.8801,
    "bytes": 294946
   }
  ],

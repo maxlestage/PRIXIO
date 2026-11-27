@@ -117,7 +117,13 @@ sans Mac : [`testflight.yml`](.github/workflows/testflight.yml).
 Trois modèles tournent sur l'iPhone, sans réseau : **Rayon** (le rayon d'une recherche),
 **Intention** (le moins cher, le meilleur, une comparaison, une alternative, le bon moment) et
 **Étiquettes** (marque, modèle, stockage, taille, couleur, état, budget, mot par mot). Ils sont
-entraînés en français, anglais et espagnol :
+entraînés en français, anglais et espagnol, et décident ensemble avec le catalogue : un produit
+n'est reconnu que si le texte porte tous ses numéros et tous ses mots de variante (« Pro »,
+« Max », « Classic »…) et aucun autre. Un jeu de 59 vrais intitulés de magasins, que les modèles
+n'ont jamais vus, vérifie à chaque build qu'aucun produit n'est pris pour son voisin
+(`testRealListingsAreReadAsAPersonWould`).
+
+Ils se réentraînent ainsi :
 
 ```sh
 pip install numpy scipy

@@ -1,0 +1,212 @@
+[
+ {
+  "text": "Apple Iphone 17 Pro Max 256go Orange Cosmique",
+  "product": "apple-iphone-17-pro-max",
+  "storage": "256 Go",
+  "colour": "orange",
+  "category": "phones"
+ },
+ {
+  "text": "Apple Iphone 256go Lavande",
+  "product": null,
+  "storage": "256 Go",
+  "colour": "purple",
+  "category": "phones"
+ },
+ {
+  "text": "Apple Iphone Air E-sim 256go Bleu Ciel",
+  "product": "apple-iphone-air",
+  "storage": "256 Go",
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "Iphone 17 Pro 256go Bleu Elegant",
+  "product": "apple-iphone-17-pro",
+  "storage": "256 Go",
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "Lego Set 40648",
+  "product": null,
+  "storage": null,
+  "colour": null,
+  "category": "toys"
+ },
+ {
+  "text": "Lego Technic 42197",
+  "product": null,
+  "storage": null,
+  "colour": null,
+  "category": "toys"
+ },
+ {
+  "text": "Pixel 10",
+  "product": "google-pixel-10",
+  "storage": null,
+  "colour": null,
+  "category": "phones"
+ },
+ {
+  "text": "Reborn Iphone 11 64go Violet Reconditionné Grade A",
+  "product": null,
+  "storage": "64 Go",
+  "colour": "purple",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung A17 Noir",
+  "product": null,
+  "storage": null,
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung A36 Noir 5g",
+  "product": "samsung-galaxy-a36-5g",
+  "storage": null,
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung A56 Vert 5G",
+  "product": "samsung-galaxy-a56-5g",
+  "storage": null,
+  "colour": "green",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung Galaxy S25 6,2&quot; Bleu Clair 5g",
+  "product": "samsung-galaxy-s25",
+  "storage": null,
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung Galaxy Tab S11 Ultra 256go Gris",
+  "product": null,
+  "storage": "256 Go",
+  "colour": "grey",
+  "category": "computers"
+ },
+ {
+  "text": "Samsung Galaxy Z Flip 7 Fe Noir",
+  "product": null,
+  "storage": null,
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung Galaxy Z Fold 7 Noir",
+  "product": "samsung-galaxy-z-fold7",
+  "storage": null,
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Samsung Gw8 40mm Bt Argent",
+  "product": null,
+  "storage": null,
+  "colour": "silver",
+  "category": "sport"
+ },
+ {
+  "text": "Samsung Gw8 44mm Bt Graphite",
+  "product": null,
+  "storage": null,
+  "colour": "grey",
+  "category": "sport"
+ },
+ {
+  "text": "Samsung Watch 7 44mm Kaki Bt",
+  "product": null,
+  "storage": null,
+  "colour": "green",
+  "category": "sport"
+ },
+ {
+  "text": "Samsung Z Flip 7 Bleu Nuit",
+  "product": "samsung-galaxy-z-flip7",
+  "storage": null,
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Google Pixel 9 Pro Xl 256g0 Vert Sauge 5g",
+  "product": null,
+  "storage": null,
+  "colour": "green",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Google Pixel 9a 6,3&quot; 5g Double Sim 128 Go Violet Iris",
+  "product": "google-pixel-9a",
+  "storage": "128 Go",
+  "colour": "purple",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Samsung Galaxy A16 128 Go Bleu Nuit",
+  "product": "samsung-galaxy-a16",
+  "storage": "128 Go",
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Xiaomi Redmi 15c 4/256 Noir",
+  "product": null,
+  "storage": "256 Go",
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Xiaomi Redmi 15c 6,9&quot;, 5g Double Nano Sim 256 Go Midnight Black",
+  "product": null,
+  "storage": "256 Go",
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Smartphone Xiaomi Redmi Note 14 4g 8/256 Midnight Black",
+  "product": "xiaomi-redmi-note-14",
+  "storage": "256 Go",
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "Xiaomi Redmi Note 14 Pro Noir 4g",
+  "product": null,
+  "storage": null,
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "iPad",
+  "product": null,
+  "storage": null,
+  "colour": null,
+  "category": "computers"
+ },
+ {
+  "text": "iPhone 13 Pro Max 128 GB Bleu",
+  "product": null,
+  "storage": "128 Go",
+  "colour": "blue",
+  "category": "phones"
+ },
+ {
+  "text": "iPhone 14 - 128 go - Noir",
+  "product": null,
+  "storage": "128 Go",
+  "colour": "black",
+  "category": "phones"
+ },
+ {
+  "text": "iPhone Air",
+  "product": "apple-iphone-air",
+  "storage": null,
+  "colour": null,
+  "category": "phones"
+ }
+]

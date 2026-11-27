@@ -34,18 +34,19 @@ struct ResultView: View {
     init(engine: Engine, query: Query) {
         self.engine = engine
         self.query = query
-        let understanding = engine.understand(query.text)
-        let product = query.productID.flatMap { id in engine.products.first { $0.id == id } }
-            ?? engine.exactProduct(for: understanding)
+        // The request, read once by the three models and the catalog together.
+        let reading = engine.read(query.text)
+        let understanding = reading.understanding
+        let product = query.productID.flatMap { id in engine.products.first { $0.id == id } } ?? reading.product
         self.understanding = understanding
         self.product = product
         // The variant saved with the search, else the one the request names.
         func same(_ a: String, _ b: String?) -> Bool {
             b.map { Words.normalize(a) == Words.normalize($0) } ?? false
         }
-        _storage = State(initialValue: query.storage ?? product?.storages.first { same($0, understanding.storage) })
+        _storage = State(initialValue: query.storage ?? product?.storages.first { $0 == reading.storage })
         _size = State(initialValue: query.size ?? product?.sizes.first { same($0, understanding.size) })
-        _colour = State(initialValue: query.colour ?? product?.colours.first { $0 == understanding.colour })
+        _colour = State(initialValue: query.colour ?? product?.colours.first { $0 == reading.colour })
     }
 
     // MARK: - What is searched
@@ -93,7 +94,10 @@ struct ResultView: View {
                 header
                 understood
                 if let product { variants(product) }
-                OpenPricesSection(understanding: understanding, product: product)
+                OpenPricesSection(
+                    engine: engine, understanding: understanding, product: product,
+                    storage: storage, colour: colour
+                )
                 if let best = latest.first { bestCard(best, latest: latest) }
                 stores(latest)
                 history
@@ -178,7 +182,10 @@ struct ResultView: View {
             Label(t.understood, systemImage: "brain")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
-            UnderstandingChips(engine: engine, understanding: understanding)
+            UnderstandingChips(
+                engine: engine, understanding: understanding, product: product,
+                storage: storage, size: size, colour: colour
+            )
             if let hint = understanding.intent.hint {
                 Text(verbatim: hint)
                     .font(.subheadline)

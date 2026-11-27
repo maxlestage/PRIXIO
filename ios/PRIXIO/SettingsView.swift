@@ -305,9 +305,16 @@ private struct ModelsView: View {
                             row(t.modelExamples, model.examples.formatted())
                             row(t.modelClasses, "\(model.classes.count)")
                             row(t.modelAccuracy, "\(Int((model.accuracy * 100).rounded())) %")
+                            if let right = model.sureAccuracy, let share = model.sureShare {
+                                row(t.modelSure, "\(Int((right * 100).rounded())) %")
+                                row(t.modelSureShare, "\(Int((share * 100).rounded())) %")
+                            }
                             row(t.modelSize, ByteCountFormatter.string(fromByteCount: Int64(model.bytes), countStyle: .file))
                         }
                         .font(.footnote)
+                        if model.sureAccuracy != nil {
+                            Text(verbatim: t.modelSureNote).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     .card()
                 }

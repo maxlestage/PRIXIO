@@ -31,6 +31,9 @@ public struct Lexicon: Codable, Sendable {
     public let conditions: [String: [String]]
     /// Kind of product → language → word.
     public let types: [String: [String: String]]
+    /// Words that describe a kind of product, a colour or a condition, normalized: they
+    /// name no product in particular.
+    public let generic: [String]
 }
 
 struct CatalogFile: Codable {

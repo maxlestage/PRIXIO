@@ -76,6 +76,7 @@ TYPES = {
     "table": ("home", ["table basse", "table à manger", "bureau", "chaise", "chaise de bureau"], ["coffee table", "dining table", "desk", "chair", "office chair"], ["mesa de centro", "mesa de comedor", "escritorio", "silla"]),
     "lighting": ("home", ["ampoule connectée", "lampe", "lampadaire", "luminaire"], ["smart bulb", "lamp", "floor lamp"], ["bombilla inteligente", "lámpara"]),
     "cookware": ("home", ["cocotte", "poêle", "casserole", "batterie de cuisine"], ["casserole dish", "frying pan", "cookware"], ["cacerola", "sartén", "batería de cocina"]),
+    "household": ("home", ["lessive", "tablettes lave-vaisselle", "liquide vaisselle", "adoucissant", "essuie-tout", "papier toilette", "sacs poubelle", "nettoyant multi-usages", "désodorisant", "éponges", "détartrant", "pastilles lave-vaisselle"], ["laundry detergent", "dishwasher tablets", "dish soap", "fabric softener", "paper towels", "toilet paper", "bin bags", "all-purpose cleaner", "air freshener", "sponges", "descaler"], ["detergente", "pastillas para lavavajillas", "lavavajillas a mano", "suavizante", "papel de cocina", "papel higiénico", "bolsas de basura", "limpiador multiusos", "ambientador", "estropajos", "antical"]),
     "decor": ("home", ["tapis", "rideaux", "miroir", "coussin", "couette", "linge de lit"], ["rug", "curtains", "mirror", "cushion", "duvet"], ["alfombra", "cortinas", "espejo", "cojín", "edredón"]),
     # beauty
     "hairstyler": ("beauty", ["sèche-cheveux", "lisseur", "fer à boucler", "brosse soufflante"], ["hair dryer", "hair straightener", "curling iron"], ["secador de pelo", "plancha de pelo", "rizador"]),
@@ -120,12 +121,12 @@ TYPES = {
 
 # Colours: a key, then its words in French, English and Spanish.
 COLOURS = {
-    "black": (["noir", "noire"], ["black"], ["negro", "negra"]),
-    "white": (["blanc", "blanche"], ["white"], ["blanco", "blanca"]),
-    "blue": (["bleu", "bleue"], ["blue"], ["azul"]),
-    "red": (["rouge"], ["red"], ["rojo", "roja"]),
-    "green": (["vert", "verte"], ["green"], ["verde"]),
-    "pink": (["rose"], ["pink"], ["rosa"]),
+    "black": (["noir", "noire", "minuit", "onyx"], ["black", "midnight"], ["negro", "negra"]),
+    "white": (["blanc", "blanche", "ivoire"], ["white", "ivory"], ["blanco", "blanca", "marfil"]),
+    "blue": (["bleu", "bleue", "turquoise", "marine"], ["blue", "navy", "teal"], ["azul", "turquesa"]),
+    "red": (["rouge", "bordeaux"], ["red", "burgundy"], ["rojo", "roja", "burdeos"]),
+    "green": (["vert", "verte", "sauge", "kaki", "olive", "menthe"], ["green", "sage", "khaki", "olive", "mint"], ["verde", "caqui", "oliva", "menta"]),
+    "pink": (["rose", "corail"], ["pink", "coral"], ["rosa", "coral"]),
     "yellow": (["jaune"], ["yellow"], ["amarillo", "amarilla"]),
     "purple": (["violet", "violette", "mauve", "lavande"], ["purple", "lavender"], ["morado", "violeta", "lila"]),
     "orange": (["orange"], ["orange"], ["naranja"]),
@@ -133,15 +134,38 @@ COLOURS = {
     "silver": (["argent", "argenté"], ["silver"], ["plata", "plateado"]),
     "gold": (["doré", "dorée"], ["gold"], ["dorado", "dorada"]),
     "titanium": (["titane"], ["titanium"], ["titanio"]),
-    "beige": (["beige", "crème"], ["beige", "cream"], ["beige", "crema"]),
+    "beige": (["beige", "crème", "sable"], ["beige", "cream", "sand"], ["beige", "crema", "arena"]),
     "brown": (["marron", "brun"], ["brown"], ["marrón"]),
 }
+
+# What stores add after a colour: "bleu nuit", "orange cosmique", "midnight black".
+COLOUR_QUALIFIERS = (
+    ["clair", "foncé", "nuit", "ciel", "intense", "cosmique", "sidéral", "pastel", "mat", "brillant", "glacier", "océan", "élégant", "iris", "naturel", "profond", "brume", "nuage"],
+    ["light", "dark", "sky", "deep", "space", "pastel", "matte", "glossy", "ocean", "natural", "mist", "cloud"],
+    ["claro", "oscuro", "noche", "cielo", "intenso", "espacial", "pastel", "mate", "brillante", "natural", "niebla"],
+)
+
+# What store listings add around the product, which names nothing: "5G", "Double SIM".
+LISTING_NOISE = [
+    "5g", "4g", "lte", "double sim", "dual sim", "double nano sim", "e-sim", "esim", "débloqué", "désimlocké",
+    "version fr", "bt", "wifi", "wi-fi", "cellular", "nfc", "tout opérateur", "garantie 2 ans", "grade a", "grade b",
+    "unlocked", "sim free", "libre", "nouveau", "new", "édition 2025", "pack", "officiel", "import",
+]
+
+# Screen sizes as listings write them, for phones, tablets and laptops.
+SCREENS = ['6,1"', '6,2"', '6,3"', "6,7 pouces", '6.9"', "6,1''", '11"', "13 pouces", '14"', "15,6 pouces", "6.7 inch", "6,5 pulgadas"]
 
 CONDITIONS = {
     "new": (["neuf", "neuve"], ["new", "brand new"], ["nuevo", "nueva"]),
     "refurbished": (["reconditionné", "reconditionnée", "reconditionnés"], ["refurbished", "renewed"], ["reacondicionado", "reacondicionada"]),
     "used": (["occasion", "d'occasion", "seconde main"], ["used", "second hand"], ["usado", "segunda mano", "de segunda mano"]),
 }
+
+# Small words that name nothing.
+STOPWORDS = [
+    "de", "du", "des", "le", "la", "les", "un", "une", "pour", "a", "au", "aux", "en", "et", "sans", "avec", "sur", "tout",
+    "the", "for", "with", "of", "and", "in", "on", "all", "el", "los", "las", "para", "con", "sin", "y", "del",
+]
 
 # Units glued to a number are split from it ("256go" is "256 go").
 UNITS = ["go", "gb", "to", "tb", "mo", "mb", "kg", "cm", "mm", "ml", "cl", "mah", "hz", "w", "eur", "euros", "pouces"]
@@ -316,7 +340,7 @@ PRODUCTS = [
     P("Samsung", "HW-Q990F", "soundbar"),
     P("Bose", "Smart Soundbar", "soundbar"),
     # ----- gaming -----
-    P("Sony", "PlayStation 5 Slim", "console", alias=("PS5 Slim", "PS5")),
+    P("Sony", "PlayStation 5 Slim", "console", alias=("PS5 Slim",)),
     P("Sony", "PlayStation 5 Digital Edition", "console", alias=("PS5 Digital",)),
     P("Sony", "PlayStation 5 Pro", "console", alias=("PS5 Pro",)),
     P("Sony", "PlayStation Portal", "handheld", alias=("PS Portal",)),

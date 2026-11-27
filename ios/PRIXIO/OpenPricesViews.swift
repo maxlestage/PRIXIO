@@ -3,11 +3,15 @@ import PrixioCore
 import SwiftUI
 
 extension OpenPrice {
-    /// "il y a 3 semaines", and whether the price is too old to count on.
-    var age: (text: String, old: Bool) {
+    /// "il y a 3 jours", then "oct. 2025" once the price is more than a month old, and
+    /// whether it is too old to count on.
+    var when: (text: String, old: Bool) {
         guard let day else { return (date, false) }
         let days = Calendar.current.dateComponents([.day], from: day, to: .now).day ?? 0
-        return (day.formatted(.relative(presentation: .named)), days > 90)
+        let text = days <= 30
+            ? day.formatted(.relative(presentation: .named))
+            : day.formatted(.dateTime.month(.abbreviated).year())
+        return (text, days > 90)
     }
 }
 
@@ -18,7 +22,7 @@ private struct OpenPriceRow: View {
     private let t = Strings.current
 
     var body: some View {
-        let age = price.age
+        let age = price.when
         HStack(spacing: 12) {
             Text(verbatim: String(price.store.prefix(1)).uppercased())
                 .font(.system(size: 17, weight: .heavy, design: .rounded))
@@ -53,12 +57,19 @@ private struct OpenPriceRow: View {
     }
 }
 
-/// On the page of a search: the real prices people saw in stores for that product, from
-/// Open Prices. Loaded when the page opens; nothing is shown as the product asked unless
-/// it is that product.
+/// On the page of a search: the real prices people saw in stores, from Open Prices.
+///
+/// For a product of the catalog, the records are those the models read as that very
+/// product, sorted by variant: the variant chosen first, then its other colours, then
+/// its other storages, each one said for what it is. For any other search, the records
+/// whose name has the words asked.
 struct OpenPricesSection: View {
+    let engine: Engine
     let understanding: Understanding
     let product: Product?
+    /// The variant chosen on the page.
+    let storage: String?
+    let colour: String?
 
     @AppStorage(Prefs.openPrices) private var enabled = true
     @State private var phase = Phase.loading
@@ -67,7 +78,8 @@ struct OpenPricesSection: View {
     private enum Phase {
         case loading
         case failed
-        case loaded(matches: [OpenMatch], summary: OpenSummary?)
+        case offers([OpenOffer])
+        case matches([OpenMatch], OpenSummary?)
     }
 
     var body: some View {
@@ -80,7 +92,8 @@ struct OpenPricesSection: View {
                 }
                 content
             }
-            .task(id: understanding.searchText + (product?.id ?? "")) { await load() }
+            // The variant chosen changes how the records are sorted, not the records.
+            .task(id: product?.id ?? understanding.searchText) { await load() }
         }
     }
 
@@ -99,36 +112,185 @@ struct OpenPricesSection: View {
                 Button(t.retry) { Task { await load() } }.font(.subheadline.weight(.semibold))
             }
             .card()
-        case .loaded(let matches, let summary):
-            if matches.isEmpty {
-                Text(verbatim: t.openEmpty)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .card()
+        case .offers(let offers):
+            offersView(offers)
+        case .matches(let matches, let summary):
+            matchesView(matches, summary)
+        }
+    }
+
+    // MARK: - A product of the catalog
+
+    /// "256 Go · Argent", or what the record does not say.
+    private func variant(_ storage: String?, _ colour: String?) -> String? {
+        let parts = [storage, colour.map { engine.lexicon.colourName($0).capitalized }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private func offersView(_ offers: [OpenOffer]) -> some View {
+        let sorted = offers
+            .map { (offer: $0, relation: $0.relation(toStorage: storage, colour: colour)) }
+            .sorted { ($1.relation, $0.offer.summary.lowest) < ($0.relation, $1.offer.summary.lowest) }
+        let exact = sorted.filter { $0.relation == .exact }
+        if sorted.isEmpty {
+            Text(verbatim: t.openEmpty)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .card()
+        } else {
+            if let best = exact.first {
+                NavigationLink {
+                    OpenProductView(product: best.offer.record, loaded: best.offer.summary)
+                } label: {
+                    headline(best.offer)
+                }
+                .buttonStyle(.plain)
             } else {
-                if let first = matches.first, first.closeness == .exact, let summary {
-                    NavigationLink {
-                        OpenProductView(product: first.product, loaded: summary)
-                    } label: {
-                        exactCard(first.product, summary)
-                    }
-                    .buttonStyle(.plain)
+                // Nothing for the variant chosen: said, before the other variants.
+                Label {
+                    Text(verbatim: String(format: t.openNoVariant, variant(storage, colour) ?? ""))
+                } icon: {
+                    Image(systemName: "exclamationmark.circle.fill")
                 }
-                let others = matches.dropFirst(matches.first?.closeness == .exact && summary != nil ? 1 : 0)
-                if !others.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(others)) { match in
-                            NavigationLink {
-                                OpenProductView(product: match.product, loaded: nil)
-                            } label: {
-                                matchRow(match)
-                            }
-                            .buttonStyle(.plain)
-                            if match.id != others.last?.id { Divider().overlay(Theme.line) }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.amber)
+                .card(highlight: Theme.amber)
+            }
+            let others = sorted.dropFirst(exact.isEmpty ? 0 : 1)
+            if !others.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: t.openSameModel)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 6)
+                    ForEach(Array(others), id: \.offer.id) { entry in
+                        NavigationLink {
+                            OpenProductView(product: entry.offer.record, loaded: entry.offer.summary)
+                        } label: {
+                            offerRow(entry.offer, entry.relation)
                         }
+                        .buttonStyle(.plain)
+                        if entry.offer.id != others.last?.offer.id { Divider().overlay(Theme.line) }
                     }
-                    .card()
                 }
+                .card()
+            }
+        }
+    }
+
+    private func headline(_ offer: OpenOffer) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let best = offer.summary.best {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: t.openBest).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: best.cents.euros)
+                            .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                    Spacer()
+                    Text(verbatim: best.store)
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.mint, in: Capsule())
+                        .foregroundStyle(.black)
+                        .lineLimit(1)
+                }
+            }
+            // The variant the price is for, as the record gives it.
+            Label(variant(offer.storage, offer.colour) ?? t.relUnspecified, systemImage: "checkmark.seal.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+            ForEach(offer.summary.latest.prefix(3)) { price in
+                OpenPriceRow(price: price, best: price.id == offer.summary.best?.id)
+            }
+            HStack {
+                if offer.summary.latest.count > 1 {
+                    Text(verbatim: String(format: t.openRange, offer.summary.lowest.euros, offer.summary.highest.euros))
+                }
+                Spacer()
+                Text(verbatim: storesCount(offer.summary.latest.count))
+                Image(systemName: "chevron.right")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+        .card(highlight: Theme.mint)
+    }
+
+    private func offerRow(_ offer: OpenOffer, _ relation: Relation) -> some View {
+        let tag: (text: String, color: Color)? = switch relation {
+        case .exact: nil
+        case .otherColour: (t.relOtherColour, Theme.amber)
+        case .otherStorage: (t.relOtherStorage, Theme.coral)
+        case .unspecified: (t.relUnspecified, Color.secondary)
+        }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: variant(offer.storage, offer.colour) ?? offer.record.title)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                if let tag, variant(offer.storage, offer.colour) != nil || relation != .unspecified {
+                    Text(verbatim: tag.text)
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(tag.color.opacity(0.18), in: Capsule())
+                        .foregroundStyle(tag.color)
+                }
+                if let best = offer.summary.best {
+                    Text(verbatim: [best.store, best.city, best.when.text].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            Spacer(minLength: 6)
+            Text(verbatim: offer.summary.lowest.euros)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private func storesCount(_ count: Int) -> String {
+        count == 1 ? t.openOneStore : String(format: t.openStores, count)
+    }
+
+    // MARK: - Any other search
+
+    @ViewBuilder private func matchesView(_ matches: [OpenMatch], _ summary: OpenSummary?) -> some View {
+        if matches.isEmpty {
+            Text(verbatim: t.openEmpty)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .card()
+        } else {
+            if let first = matches.first, first.closeness == .exact, let summary {
+                NavigationLink {
+                    OpenProductView(product: first.product, loaded: summary)
+                } label: {
+                    exactCard(first.product, summary)
+                }
+                .buttonStyle(.plain)
+            }
+            let others = matches.dropFirst(matches.first?.closeness == .exact && summary != nil ? 1 : 0)
+            if !others.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(others)) { match in
+                        NavigationLink {
+                            OpenProductView(product: match.product, loaded: nil)
+                        } label: {
+                            matchRow(match)
+                        }
+                        .buttonStyle(.plain)
+                        if match.id != others.last?.id { Divider().overlay(Theme.line) }
+                    }
+                }
+                .card()
             }
         }
     }
@@ -167,7 +329,7 @@ struct OpenPricesSection: View {
                     Text(verbatim: String(format: t.openRange, summary.lowest.euros, summary.highest.euros))
                 }
                 Spacer()
-                Text(verbatim: String(format: t.openStores, summary.latest.count))
+                Text(verbatim: storesCount(summary.latest.count))
                 Image(systemName: "chevron.right")
             }
             .font(.caption.weight(.semibold))
@@ -204,19 +366,27 @@ struct OpenPricesSection: View {
     private func load() async {
         phase = .loading
         let open = OpenPrices()
-        let matches = await open.matches(for: understanding, product: product)
-        var summary: OpenSummary?
-        if let first = matches.first, first.closeness == .exact {
-            guard let prices = try? await open.prices(for: first.product) else {
+        let loaded: Phase
+        if let product {
+            guard let offers = await open.offers(for: product, engine: engine) else {
                 phase = .failed
                 return
             }
-            summary = OpenSummary(prices: prices)
+            loaded = .offers(offers)
+        } else {
+            let matches = await open.matches(for: understanding)
+            var summary: OpenSummary?
+            if let first = matches.first, first.closeness == .exact {
+                guard let prices = try? await open.prices(for: first.product) else {
+                    phase = .failed
+                    return
+                }
+                summary = OpenSummary(prices: prices)
+            }
+            loaded = .matches(matches, summary)
         }
         guard !Task.isCancelled else { return }
-        withAnimation(.spring(duration: 0.5)) {
-            phase = .loaded(matches: matches, summary: summary)
-        }
+        withAnimation(.spring(duration: 0.5)) { phase = loaded }
     }
 }
 
@@ -243,7 +413,7 @@ struct OpenProductView: View {
                     stats(summary)
                     if summary.history.count >= 2 { chart(summary) }
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(verbatim: String(format: t.openStores, summary.latest.count)).font(.title3.weight(.bold))
+                        Text(verbatim: summary.latest.count == 1 ? t.openOneStore : String(format: t.openStores, summary.latest.count)).font(.title3.weight(.bold))
                         ForEach(summary.latest) { price in
                             OpenPriceRow(price: price, best: price.id == summary.best?.id)
                         }
@@ -298,12 +468,12 @@ struct OpenProductView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(verbatim: best.store).font(.subheadline.weight(.bold)).foregroundStyle(Theme.mint)
-                        Text(verbatim: [best.city, best.age.text].compactMap { $0 }.joined(separator: " · "))
+                        Text(verbatim: [best.city, best.when.text].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption)
-                            .foregroundStyle(best.age.old ? Theme.amber : Color.secondary)
+                            .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
                     }
                 }
-                if best.age.old {
+                if best.when.old {
                     Label(t.openOld, systemImage: "clock.badge.exclamationmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.amber)

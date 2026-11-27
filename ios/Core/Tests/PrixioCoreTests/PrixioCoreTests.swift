@@ -37,7 +37,7 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(Words.normalize("canapé d’angle"), ["canape", "angle"])
         XCTAssertEqual(Words.normalize("  ??? "), [])
         XCTAssertEqual(Words.hash("w|iphone"), 1704891231, "FNV-1a, as in train.py")
-        XCTAssertEqual(Words.title(["iphone", "17", "pro", "max", "256", "go"]), "Iphone 17 Pro Max 256 Go")
+        XCTAssertEqual(Words.title(["iphone", "17", "pro", "max", "256", "go"]), "iPhone 17 Pro Max 256 Go")
     }
 
     // MARK: - The search finds what is asked
@@ -46,7 +46,7 @@ final class PrixioCoreTests: XCTestCase {
         let understood = engine.understand("iPhone 17 pro Max")
         XCTAssertEqual(understood.category, "phones")
         XCTAssertEqual(understood.intent, .product)
-        XCTAssertEqual(understood.model, "Iphone 17 Pro Max")
+        XCTAssertEqual(understood.model, "iPhone 17 Pro Max")
         XCTAssertEqual(understood.searchText, "iphone 17 pro max")
         let product = try XCTUnwrap(engine.exactProduct(for: understood))
         XCTAssertEqual(product.id, "apple-iphone-17-pro-max")
@@ -196,6 +196,88 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(unknown, ["amazon", "cdiscount", "rakuten", "carrefour", "leclerc", "auchan"])
     }
 
+    // MARK: - Real listings of stores, read by the models and the catalog together
+
+    private struct Listing: Decodable {
+        let text: String
+        let product: String?
+        let storage: String?
+        let colour: String?
+        let category: String
+    }
+
+    /// Fifty-nine names as stores wrote them (from Open Prices), with what a person reads
+    /// in each. The models never saw them. The first lot served to set the rules; the
+    /// second one was read afterwards and showed one mistake ("Watch 8 Classic" read as
+    /// the Watch8), since corrected.
+    func testRealListingsAreReadAsAPersonWould() throws {
+        var products = 0, storages = 0, colours = 0, said = 0, rightlySaid = 0, total = 0
+        for name in ["listings", "listings-2"] {
+            let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json"))
+            for listing in try JSONDecoder().decode([Listing].self, from: Data(contentsOf: url)) {
+                total += 1
+                let reading = engine.read(listing.text)
+                // A wrong product is the one mistake never allowed.
+                if let found = reading.product?.id, found != listing.product {
+                    XCTFail("\(listing.text): read as \(found), not \(listing.product ?? "none")")
+                }
+                if reading.product?.id == listing.product { products += 1 } else { print("product missed: \(listing.text)") }
+                if reading.storage == listing.storage { storages += 1 } else { print("storage: \(listing.text) → \(reading.storage ?? "none")") }
+                if reading.colour == listing.colour { colours += 1 } else { print("colour: \(listing.text) → \(reading.colour ?? "none")") }
+                if let department = reading.category {
+                    said += 1
+                    if department == listing.category { rightlySaid += 1 } else { print("department: \(listing.text) → \(department), not \(listing.category)") }
+                }
+            }
+        }
+        print("real listings: products \(products)/\(total), storages \(storages)/\(total), colours \(colours)/\(total), departments \(rightlySaid)/\(said) said of \(total)")
+        XCTAssertEqual(total, 59)
+        XCTAssertGreaterThanOrEqual(products, 57)
+        XCTAssertGreaterThanOrEqual(storages, 57)
+        XCTAssertGreaterThanOrEqual(colours, 56)
+        XCTAssertGreaterThanOrEqual(Double(rightlySaid), Double(said) * 0.85, "a department said must be right")
+    }
+
+    func testAProductIsNeverReadAsItsNeighbour() {
+        func product(_ text: String) -> String? { engine.read(text).product?.id }
+        XCTAssertEqual(product("iPhone 17 Pro"), "apple-iphone-17-pro")
+        XCTAssertEqual(product("iPhone 17 Pro Max"), "apple-iphone-17-pro-max")
+        XCTAssertEqual(product("iphone 17"), "apple-iphone-17")
+        XCTAssertNil(product("iPhone 18 Pro"), "not in the catalog: no neighbour instead")
+        XCTAssertNil(product("iPhone 17 Pro Max Ultra"))
+        XCTAssertNil(product("Galaxy S24 Ultra"))
+        XCTAssertEqual(product("galaxy s25 ultra 512 go"), "samsung-galaxy-s25-ultra")
+        XCTAssertEqual(product("Galaxy S25+"), "samsung-galaxy-s25-plus")
+        XCTAssertEqual(product("Galaxy S25"), "samsung-galaxy-s25")
+        XCTAssertNil(product("PlayStation 5"), "Slim, Digital or Pro: not said")
+        XCTAssertEqual(product("PS5 Pro"), "sony-playstation-5-pro")
+        XCTAssertEqual(product("Nintendo Switch 2"), "nintendo-switch-2")
+        XCTAssertNil(product("Nintendo Switch"))
+        XCTAssertEqual(product("macbook air 13 m4"), "apple-macbook-air-13-m4")
+        XCTAssertNil(product("macbook air"))
+        XCTAssertEqual(product("casque sony wh-1000xm6 noir"), "sony-wh-1000xm6")
+        XCTAssertEqual(product("dyson v15"), "dyson-v15-detect")
+        XCTAssertNil(product("meilleur ordinateur portable pour moins de 1 000 €"))
+        XCTAssertNil(product("Galaxy Watch 8 Classic"), "another watch than the Watch8")
+        XCTAssertEqual(product("Galaxy Watch8 44 mm"), "samsung-galaxy-watch8")
+        XCTAssertEqual(product("GeForce RTX 5070"), "nvidia-geforce-rtx-5070")
+        XCTAssertEqual(product("RTX 5070 Ti"), "nvidia-geforce-rtx-5070-ti")
+        XCTAssertEqual(product("Canon EOS R6 Mark II"), "canon-eos-r6-mark-ii")
+        XCTAssertNil(product("Canon EOS R6 Mark III"))
+
+        XCTAssertEqual(Words.pieces("s25"), ["s", "25"])
+        XCTAssertEqual(Words.pieces("1000xm6"), ["1000", "xm", "6"])
+        XCTAssertEqual(Words.storage(in: ["iphone", "256", "gb"]), "256 Go")
+        XCTAssertEqual(Words.storage(in: ["ssd", "1", "tb"]), "1 To")
+        XCTAssertNil(Words.storage(in: ["iphone", "17"]))
+        XCTAssertEqual(Words.decodingEntities("6,2&quot; &amp; 5g"), "6,2\" & 5g")
+
+        let reading = engine.read("iPhone 17 Pro 256 GB silver")
+        XCTAssertEqual(reading.storage, "256 Go")
+        XCTAssertEqual(reading.colour, "silver")
+        XCTAssertEqual(reading.category, "phones")
+    }
+
     // MARK: - Real prices, from Open Prices
 
     private func fixture<Item: Decodable>(_ name: String, _ type: Item.Type) throws -> [Item] {
@@ -268,6 +350,40 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(OpenPrices.naming(engine.understand("trouve-moi les AirPods les moins chers"), product: nil), ["airpods"])
     }
 
+    func testRecordsAreSortedByVariantOfTheSameProduct() throws {
+        func product(_ id: String) throws -> Product { try XCTUnwrap(engine.products.first { $0.id == id }) }
+        XCTAssertEqual(OpenPrices.requests(for: try product("apple-iphone-17-pro")), ["iphone 17 pro", "17 pro", "iphone 17"])
+        XCTAssertEqual(
+            OpenPrices.requests(for: try product("samsung-galaxy-z-flip7")),
+            ["galaxy z flip7", "galaxy z flip 7", "z flip7", "z flip 7", "galaxy z", "flip7"]
+        )
+        XCTAssertTrue(OpenPrices.requests(for: try product("samsung-galaxy-a56-5g")).contains("a56"))
+
+        // The records of the fixture, read as the app reads them.
+        let records = try fixture("products-iphone", OpenProduct.self)
+        let pro = try product("apple-iphone-17-pro")
+        let kept = records.filter { engine.read(OpenPrices.text(of: $0)).product?.id == pro.id }
+        XCTAssertEqual(kept.map(\.productName), ["Iphone 17 Pro 256go Bleu Elegant"], "the Pro Max is another product")
+        let reading = engine.read(OpenPrices.text(of: kept[0]))
+        XCTAssertEqual(reading.storage, "256 Go")
+        XCTAssertEqual(reading.colour, "blue")
+
+        let prices = try fixture("prices-nutella", OpenPrice.self)
+        let offer = OpenOffer(record: kept[0], storage: reading.storage, colour: reading.colour, summary: try XCTUnwrap(OpenSummary(prices: prices)))
+        // What the screenshot asked: 256 Go, silver. The record is the blue one.
+        XCTAssertEqual(offer.relation(toStorage: "256 Go", colour: "silver"), .otherColour)
+        XCTAssertEqual(offer.relation(toStorage: "256 Go", colour: "blue"), .exact)
+        XCTAssertEqual(offer.relation(toStorage: "512 Go", colour: "blue"), .otherStorage)
+        XCTAssertEqual(offer.relation(toStorage: "256 Go", colour: nil), .exact)
+        XCTAssertEqual(offer.relation(toStorage: nil, colour: nil), .exact)
+        let vague = OpenOffer(record: kept[0], storage: nil, colour: nil, summary: offer.summary)
+        XCTAssertEqual(vague.relation(toStorage: "256 Go", colour: nil), .unspecified)
+        XCTAssertEqual(vague.relation(toStorage: nil, colour: nil), .exact)
+
+        XCTAssertEqual(OpenPrices.text(of: OpenProduct(code: "1", productName: "WH-1000XM6", brands: "Sony, Sony Corp", quantity: nil, productQuantity: nil, productQuantityUnit: nil, priceCount: 1, locationCount: 1)), "Sony WH-1000XM6")
+        XCTAssertEqual(OpenPrices.text(of: kept[0]), "Apple Iphone 17 Pro 256go Bleu Elegant")
+    }
+
     func testRequestsGetShorterUntilSomethingIsFound() throws {
         XCTAssertEqual(OpenPrices.requests(for: ["iphone", "17", "pro", "max"]), ["iphone 17 pro max", "iphone 17 pro", "iphone 17"])
         XCTAssertEqual(OpenPrices.requests(for: ["nutella"]), ["nutella"])
@@ -290,9 +406,16 @@ final class PrixioCoreTests: XCTestCase {
             throw XCTSkip("set PRIXIO_LIVE=1 to ask Open Prices")
         }
         let open = OpenPrices()
-        for text in ["nutella 1 kg", "iPhone 17 pro Max", "coca cola zero", "perceuse bosch"] {
+        for text in ["nutella 1 kg", "iPhone 17 pro Max", "iPhone 17 Pro", "Galaxy Z Flip7", "Galaxy A56 5G", "Pixel 9a", "perceuse bosch"] {
             let understood = engine.understand(text)
-            print(zip(understood.tokens, understood.tags).map { "\($0.0)/\($0.1.rawValue)" }.joined(separator: " "))
+            if let product = engine.exactProduct(for: understood) {
+                let offers = await open.offers(for: product, engine: engine) ?? []
+                print("\(text) → \(product.fullName): \(offers.count) variant(s) with prices")
+                for offer in offers {
+                    print("   \(offer.storage ?? "?") · \(offer.colour ?? "?") — \(offer.record.productName ?? "") — from \(offer.summary.lowest) c at \(offer.summary.best?.store ?? "?") on \(offer.summary.best?.date ?? "")")
+                }
+                continue
+            }
             let matches = await open.matches(for: understood, product: engine.exactProduct(for: understood))
             print("\(text): \(matches.count) match(es)")
             for match in matches.prefix(3) {

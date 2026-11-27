@@ -114,6 +114,12 @@ struct Strings {
     let openSimilar: String
     let openCount: String
     let openStores: String
+    let openOneStore: String
+    let openNoVariant: String
+    let openSameModel: String
+    let relOtherColour: String
+    let relOtherStorage: String
+    let relUnspecified: String
     let openRange: String
     let openDiscount: String
     let openOld: String
@@ -154,6 +160,9 @@ struct Strings {
     let modelExamples: String
     let modelClasses: String
     let modelAccuracy: String
+    let modelSure: String
+    let modelSureShare: String
+    let modelSureNote: String
     let modelSize: String
     let settingsAppearance: String
     let bootAnimation: String
@@ -260,7 +269,7 @@ struct Strings {
         close: "Fermer",
         pagePrice: "Prix lu sur cette page",
         pageNoted: "Prix noté",
-        openTitle: "Prix relevés en magasin",
+        openTitle: "Prix relevés",
         openLoading: "Recherche des prix relevés…",
         openEmpty: "Aucun prix relevé pour ce produit pour l'instant.",
         openFailed: "Open Prices ne répond pas.",
@@ -270,6 +279,12 @@ struct Strings {
         openSimilar: "Produit proche",
         openCount: "%d prix relevés",
         openStores: "%d magasins",
+        openOneStore: "1 magasin",
+        openNoVariant: "Aucun prix relevé pour %@.",
+        openSameModel: "Même modèle, relevé par variante",
+        relOtherColour: "Autre coloris",
+        relOtherStorage: "Autre capacité",
+        relUnspecified: "Variante non précisée",
         openRange: "De %@ à %@",
         openDiscount: "Promo",
         openOld: "Ce relevé a plus de trois mois : le prix a pu changer.",
@@ -299,7 +314,7 @@ struct Strings {
         settingsIntelligence: "Intelligence",
         modelsTitle: "Modèles entraînés",
         modelsFooter: "Les modèles tournent sur votre iPhone, sans réseau.",
-        modelsIntro: "Trois modèles entraînés pour PRIXIO lisent chaque recherche, en français, en anglais et en espagnol.",
+        modelsIntro: "Trois modèles entraînés pour PRIXIO lisent chaque recherche et chaque intitulé de magasin, puis décident ensemble, avec le catalogue, du produit exact, de sa capacité et de son coloris.",
         tryModels: "Essayer les modèles",
         modelRayon: "Rayon",
         modelIntention: "Intention",
@@ -309,7 +324,10 @@ struct Strings {
         modelEtiquettesRole: "Lit chaque mot : marque, modèle, stockage, taille, couleur, état, budget.",
         modelExamples: "Exemples d'entraînement",
         modelClasses: "Réponses possibles",
-        modelAccuracy: "Justesse sur des produits jamais vus",
+        modelAccuracy: "Justesse sur des noms jamais vus",
+        modelSure: "Justesse quand il se prononce",
+        modelSureShare: "Se prononce sur",
+        modelSureNote: "Sur un nom inconnu, ce modèle ne répond que s'il est sûr à 80 % ; sinon PRIXIO ne propose que les boutiques généralistes. Pour un produit du catalogue, le rayon vient du catalogue.",
         modelSize: "Taille",
         settingsAppearance: "Apparence",
         bootAnimation: "Animation de démarrage",
@@ -409,7 +427,7 @@ struct Strings {
         close: "Close",
         pagePrice: "Price read on this page",
         pageNoted: "Price noted",
-        openTitle: "Prices seen in stores",
+        openTitle: "Prices seen",
         openLoading: "Looking for prices seen in stores…",
         openEmpty: "No price seen for this product yet.",
         openFailed: "Open Prices does not answer.",
@@ -419,6 +437,12 @@ struct Strings {
         openSimilar: "Close product",
         openCount: "%d prices seen",
         openStores: "%d stores",
+        openOneStore: "1 store",
+        openNoVariant: "No price seen for %@.",
+        openSameModel: "Same model, by variant recorded",
+        relOtherColour: "Another colour",
+        relOtherStorage: "Another storage",
+        relUnspecified: "Variant not stated",
         openRange: "From %@ to %@",
         openDiscount: "Deal",
         openOld: "This price is more than three months old: it may have changed.",
@@ -448,7 +472,7 @@ struct Strings {
         settingsIntelligence: "Intelligence",
         modelsTitle: "Trained models",
         modelsFooter: "The models run on your iPhone, without the network.",
-        modelsIntro: "Three models trained for PRIXIO read every search, in French, English and Spanish.",
+        modelsIntro: "Three models trained for PRIXIO read every search and every store listing, then decide together, with the catalog, on the exact product, its storage and its colour.",
         tryModels: "Try the models",
         modelRayon: "Department",
         modelIntention: "Intent",
@@ -458,7 +482,10 @@ struct Strings {
         modelEtiquettesRole: "Reads every word: brand, model, storage, size, colour, condition, budget.",
         modelExamples: "Training examples",
         modelClasses: "Possible answers",
-        modelAccuracy: "Accuracy on products never seen",
+        modelAccuracy: "Accuracy on names never seen",
+        modelSure: "Accuracy when it gives an answer",
+        modelSureShare: "Gives an answer on",
+        modelSureNote: "On an unknown name, this model answers only when it is 80 % sure; otherwise PRIXIO offers the general stores only. For a product of the catalog, the department comes from the catalog.",
         modelSize: "Size",
         settingsAppearance: "Appearance",
         bootAnimation: "Boot animation",
@@ -558,7 +585,7 @@ struct Strings {
         close: "Cerrar",
         pagePrice: "Precio leído en esta página",
         pageNoted: "Precio anotado",
-        openTitle: "Precios vistos en tiendas",
+        openTitle: "Precios vistos",
         openLoading: "Buscando precios vistos en tiendas…",
         openEmpty: "Aún no hay precios vistos para este producto.",
         openFailed: "Open Prices no responde.",
@@ -568,6 +595,12 @@ struct Strings {
         openSimilar: "Producto parecido",
         openCount: "%d precios vistos",
         openStores: "%d tiendas",
+        openOneStore: "1 tienda",
+        openNoVariant: "Ningún precio visto para %@.",
+        openSameModel: "Mismo modelo, por variante registrada",
+        relOtherColour: "Otro color",
+        relOtherStorage: "Otra capacidad",
+        relUnspecified: "Variante sin precisar",
         openRange: "De %@ a %@",
         openDiscount: "Oferta",
         openOld: "Este precio tiene más de tres meses: puede haber cambiado.",
@@ -597,7 +630,7 @@ struct Strings {
         settingsIntelligence: "Inteligencia",
         modelsTitle: "Modelos entrenados",
         modelsFooter: "Los modelos funcionan en tu iPhone, sin red.",
-        modelsIntro: "Tres modelos entrenados para PRIXIO leen cada búsqueda, en francés, inglés y español.",
+        modelsIntro: "Tres modelos entrenados para PRIXIO leen cada búsqueda y cada nombre de tienda, y deciden juntos, con el catálogo, el producto exacto, su capacidad y su color.",
         tryModels: "Probar los modelos",
         modelRayon: "Sección",
         modelIntention: "Intención",
@@ -607,7 +640,10 @@ struct Strings {
         modelEtiquettesRole: "Lee cada palabra: marca, modelo, almacenamiento, tamaño, color, estado, presupuesto.",
         modelExamples: "Ejemplos de entrenamiento",
         modelClasses: "Respuestas posibles",
-        modelAccuracy: "Acierto con productos nunca vistos",
+        modelAccuracy: "Acierto con nombres nunca vistos",
+        modelSure: "Acierto cuando se pronuncia",
+        modelSureShare: "Se pronuncia en",
+        modelSureNote: "Con un nombre desconocido, este modelo solo responde si está seguro al 80 %; si no, PRIXIO propone solo las tiendas generalistas. Para un producto del catálogo, la sección viene del catálogo.",
         modelSize: "Tamaño",
         settingsAppearance: "Apariencia",
         bootAnimation: "Animación de inicio",
