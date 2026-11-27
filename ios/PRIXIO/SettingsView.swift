@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.haptics) private var haptics = true
     @AppStorage(Prefs.bootAnimation) private var bootAnimation = true
     @AppStorage(Prefs.hiddenMerchants) private var hiddenMerchants = ""
+    @AppStorage(Prefs.openPrices) private var openPrices = true
     @State private var confirmErase = false
     private let t = Strings.current
 
@@ -24,6 +25,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle(isOn: $openPrices) {
+                        Label(t.openToggle, systemImage: "checkmark.seal")
+                    }
+                } header: {
+                    Text(verbatim: t.settingsPrices)
+                } footer: {
+                    Text(verbatim: t.openFooter)
+                }
+
                 Section {
                     Toggle(isOn: $includeUsed) {
                         Label(t.includeUsed, systemImage: "arrow.triangle.2.circlepath")
@@ -130,6 +141,7 @@ struct SettingsView: View {
                     Label(t.creditsSwift, systemImage: "swift")
                     Label(t.creditsModels, systemImage: "brain")
                     Label(t.creditsSite, systemImage: "globe")
+                    Label(t.creditsData, systemImage: "checkmark.seal")
                 } header: {
                     Text(verbatim: t.credits)
                 } footer: {

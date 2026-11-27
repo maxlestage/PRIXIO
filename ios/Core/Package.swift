@@ -18,7 +18,7 @@ let package = Package(
         .testTarget(
             name: "PrixioCoreTests",
             dependencies: ["PrixioCore"],
-            resources: [.process("parity.json")]
+            resources: [.process("parity.json"), .process("Fixtures")]
         ),
     ]
 )

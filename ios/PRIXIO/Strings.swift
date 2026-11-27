@@ -98,6 +98,35 @@ struct Strings {
     let reached: String
     let notReached: String
     let realPricesNote: String
+    let storesOnline: String
+    let storesHint: String
+    let seePrice: String
+    let close: String
+    let pagePrice: String
+    let pageNoted: String
+    let openTitle: String
+    let openLoading: String
+    let openEmpty: String
+    let openFailed: String
+    let retry: String
+    let openBest: String
+    let openExact: String
+    let openSimilar: String
+    let openCount: String
+    let openStores: String
+    let openRange: String
+    let openDiscount: String
+    let openOld: String
+    let openHistory: String
+    let openAttribution: String
+    let openContribute: String
+    let lowest: String
+    let average: String
+    let highest: String
+    let settingsPrices: String
+    let openToggle: String
+    let openFooter: String
+    let creditsData: String
     let pricesTitle: String
     let emptyPrices: String
     let emptyPricesHint: String
@@ -224,7 +253,36 @@ struct Strings {
         follow: "Suivre ce produit",
         reached: "Objectif atteint : c'est le moment d'acheter.",
         notReached: "PRIXIO compare cet objectif aux prix que vous notez.",
-        realPricesNote: "PRIXIO ouvre la vraie recherche de chaque boutique et compare les prix que vous y notez. Aucun prix n'est inventé ; les prix en direct arriveront avec les flux des marchands.",
+        realPricesNote: "Aucun prix n'est inventé : PRIXIO affiche les prix relevés en magasin (Open Prices) et ceux que vous notez dans les boutiques. Les prix en direct des boutiques en ligne arriveront avec les flux des marchands.",
+        storesOnline: "Boutiques en ligne",
+        storesHint: "Ouvrez une boutique : sur la fiche du produit, PRIXIO lit le prix affiché et vous propose de le noter.",
+        seePrice: "Voir le prix",
+        close: "Fermer",
+        pagePrice: "Prix lu sur cette page",
+        pageNoted: "Prix noté",
+        openTitle: "Prix relevés en magasin",
+        openLoading: "Recherche des prix relevés…",
+        openEmpty: "Aucun prix relevé pour ce produit pour l'instant.",
+        openFailed: "Open Prices ne répond pas.",
+        retry: "Réessayer",
+        openBest: "Meilleur prix relevé",
+        openExact: "Produit exact",
+        openSimilar: "Produit proche",
+        openCount: "%d prix relevés",
+        openStores: "%d magasins",
+        openRange: "De %@ à %@",
+        openDiscount: "Promo",
+        openOld: "Ce relevé a plus de trois mois : le prix a pu changer.",
+        openHistory: "Historique des relevés",
+        openAttribution: "Prix relevés en magasin et partagés par la communauté Open Prices (Open Food Facts), sous licence ODbL. Chacun porte son magasin et sa date.",
+        openContribute: "Ajouter un prix sur Open Prices",
+        lowest: "Plus bas",
+        average: "Moyen",
+        highest: "Plus haut",
+        settingsPrices: "Prix en direct",
+        openToggle: "Prix relevés en magasin (Open Prices)",
+        openFooter: "Pour trouver ces prix, le nom du produit cherché est envoyé à Open Prices, sans compte ni identifiant.",
+        creditsData: "Prix relevés : Open Prices, licence ODbL",
         pricesTitle: "Mes prix",
         emptyPrices: "Aucun prix noté",
         emptyPricesHint: "Cherchez un produit, ouvrez une boutique, puis notez le prix que vous y voyez : il apparaît ici.",
@@ -240,7 +298,7 @@ struct Strings {
         storesFooter: "Chaque boutique s'ouvre sur sa propre recherche. PRIXIO n'est affilié à aucune d'elles.",
         settingsIntelligence: "Intelligence",
         modelsTitle: "Modèles entraînés",
-        modelsFooter: "Les modèles tournent sur votre iPhone : vos recherches ne sont envoyées à personne.",
+        modelsFooter: "Les modèles tournent sur votre iPhone, sans réseau.",
         modelsIntro: "Trois modèles entraînés pour PRIXIO lisent chaque recherche, en français, en anglais et en espagnol.",
         tryModels: "Essayer les modèles",
         modelRayon: "Rayon",
@@ -263,7 +321,7 @@ struct Strings {
         eraseFooter: "Tout est gardé sur cet iPhone uniquement.",
         about: "À propos",
         version: "Version",
-        privacyDevice: "Vos recherches sont lues sur votre iPhone",
+        privacyDevice: "Les modèles lisent vos recherches sur votre iPhone",
         privacyNone: "Aucun compte, aucun traceur, aucune publicité",
         website: "Site web de PRIXIO",
         credits: "Crédits",
@@ -344,7 +402,36 @@ struct Strings {
         follow: "Follow this product",
         reached: "Target reached: time to buy.",
         notReached: "PRIXIO compares this target with the prices you note.",
-        realPricesNote: "PRIXIO opens each store's real search and compares the prices you note there. No price is made up; live prices will come with the merchants' feeds.",
+        realPricesNote: "No price is made up: PRIXIO shows the prices seen in stores (Open Prices) and those you note in the stores. Live prices of online stores will come with the merchants' feeds.",
+        storesOnline: "Online stores",
+        storesHint: "Open a store: on the product page, PRIXIO reads the price shown and offers to note it.",
+        seePrice: "See the price",
+        close: "Close",
+        pagePrice: "Price read on this page",
+        pageNoted: "Price noted",
+        openTitle: "Prices seen in stores",
+        openLoading: "Looking for prices seen in stores…",
+        openEmpty: "No price seen for this product yet.",
+        openFailed: "Open Prices does not answer.",
+        retry: "Retry",
+        openBest: "Best price seen",
+        openExact: "Exact product",
+        openSimilar: "Close product",
+        openCount: "%d prices seen",
+        openStores: "%d stores",
+        openRange: "From %@ to %@",
+        openDiscount: "Deal",
+        openOld: "This price is more than three months old: it may have changed.",
+        openHistory: "History of prices seen",
+        openAttribution: "Prices seen in stores and shared by the Open Prices community (Open Food Facts), under the ODbL licence. Each one carries its store and its date.",
+        openContribute: "Add a price on Open Prices",
+        lowest: "Lowest",
+        average: "Average",
+        highest: "Highest",
+        settingsPrices: "Live prices",
+        openToggle: "Prices seen in stores (Open Prices)",
+        openFooter: "To find these prices, the name of the product searched is sent to Open Prices, with no account and no identifier.",
+        creditsData: "Prices seen: Open Prices, ODbL licence",
         pricesTitle: "My prices",
         emptyPrices: "No price noted",
         emptyPricesHint: "Search for a product, open a store, then note the price you see there: it shows up here.",
@@ -360,7 +447,7 @@ struct Strings {
         storesFooter: "Each store opens on its own search. PRIXIO is not affiliated with any of them.",
         settingsIntelligence: "Intelligence",
         modelsTitle: "Trained models",
-        modelsFooter: "The models run on your iPhone: your searches are sent to no one.",
+        modelsFooter: "The models run on your iPhone, without the network.",
         modelsIntro: "Three models trained for PRIXIO read every search, in French, English and Spanish.",
         tryModels: "Try the models",
         modelRayon: "Department",
@@ -383,7 +470,7 @@ struct Strings {
         eraseFooter: "Everything is kept on this iPhone only.",
         about: "About",
         version: "Version",
-        privacyDevice: "Your searches are read on your iPhone",
+        privacyDevice: "The models read your searches on your iPhone",
         privacyNone: "No account, no tracker, no ads",
         website: "PRIXIO website",
         credits: "Credits",
@@ -464,7 +551,36 @@ struct Strings {
         follow: "Seguir este producto",
         reached: "Objetivo alcanzado: es el momento de comprar.",
         notReached: "PRIXIO compara este objetivo con los precios que anotas.",
-        realPricesNote: "PRIXIO abre la búsqueda real de cada tienda y compara los precios que anotas. No se inventa ningún precio; los precios en directo llegarán con los datos de los comercios.",
+        realPricesNote: "No se inventa ningún precio: PRIXIO muestra los precios vistos en tiendas (Open Prices) y los que anotas en las tiendas. Los precios en directo de las tiendas en línea llegarán con los datos de los comercios.",
+        storesOnline: "Tiendas en línea",
+        storesHint: "Abre una tienda: en la ficha del producto, PRIXIO lee el precio mostrado y te propone anotarlo.",
+        seePrice: "Ver el precio",
+        close: "Cerrar",
+        pagePrice: "Precio leído en esta página",
+        pageNoted: "Precio anotado",
+        openTitle: "Precios vistos en tiendas",
+        openLoading: "Buscando precios vistos en tiendas…",
+        openEmpty: "Aún no hay precios vistos para este producto.",
+        openFailed: "Open Prices no responde.",
+        retry: "Reintentar",
+        openBest: "Mejor precio visto",
+        openExact: "Producto exacto",
+        openSimilar: "Producto parecido",
+        openCount: "%d precios vistos",
+        openStores: "%d tiendas",
+        openRange: "De %@ a %@",
+        openDiscount: "Oferta",
+        openOld: "Este precio tiene más de tres meses: puede haber cambiado.",
+        openHistory: "Historial de precios vistos",
+        openAttribution: "Precios vistos en tiendas y compartidos por la comunidad Open Prices (Open Food Facts), con licencia ODbL. Cada uno lleva su tienda y su fecha.",
+        openContribute: "Añadir un precio en Open Prices",
+        lowest: "Mínimo",
+        average: "Medio",
+        highest: "Máximo",
+        settingsPrices: "Precios en directo",
+        openToggle: "Precios vistos en tiendas (Open Prices)",
+        openFooter: "Para encontrar estos precios, el nombre del producto buscado se envía a Open Prices, sin cuenta ni identificador.",
+        creditsData: "Precios vistos: Open Prices, licencia ODbL",
         pricesTitle: "Mis precios",
         emptyPrices: "Ningún precio anotado",
         emptyPricesHint: "Busca un producto, abre una tienda y anota el precio que veas: aparecerá aquí.",
@@ -480,7 +596,7 @@ struct Strings {
         storesFooter: "Cada tienda se abre en su propia búsqueda. PRIXIO no está afiliado a ninguna.",
         settingsIntelligence: "Inteligencia",
         modelsTitle: "Modelos entrenados",
-        modelsFooter: "Los modelos funcionan en tu iPhone: tus búsquedas no se envían a nadie.",
+        modelsFooter: "Los modelos funcionan en tu iPhone, sin red.",
         modelsIntro: "Tres modelos entrenados para PRIXIO leen cada búsqueda, en francés, inglés y español.",
         tryModels: "Probar los modelos",
         modelRayon: "Sección",
@@ -503,7 +619,7 @@ struct Strings {
         eraseFooter: "Todo se guarda solo en este iPhone.",
         about: "Acerca de",
         version: "Versión",
-        privacyDevice: "Tus búsquedas se leen en tu iPhone",
+        privacyDevice: "Los modelos leen tus búsquedas en tu iPhone",
         privacyNone: "Sin cuenta, sin rastreadores, sin publicidad",
         website: "Sitio web de PRIXIO",
         credits: "Créditos",

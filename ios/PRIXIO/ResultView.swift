@@ -19,6 +19,7 @@ struct ResultView: View {
     @State private var colour: String?
     @State private var visit: Visit?
     @State private var visited: Merchant?
+    @State private var notedInStore = false
     @State private var noting: Merchant?
     private let understanding: Understanding
     private let product: Product?
@@ -92,6 +93,7 @@ struct ResultView: View {
                 header
                 understood
                 if let product { variants(product) }
+                OpenPricesSection(understanding: understanding, product: product)
                 if let best = latest.first { bestCard(best, latest: latest) }
                 stores(latest)
                 history
@@ -119,11 +121,16 @@ struct ResultView: View {
             }
         }
         .fullScreenCover(item: $visit, onDismiss: {
-            // Back from the store: the price seen there can be written down.
-            if askPrice, let merchant = visited { noting = merchant }
+            // Back from the store: the price seen there can be written down, unless it
+            // was noted from the page itself.
+            if askPrice, !notedInStore, let merchant = visited { noting = merchant }
             visited = nil
+            notedInStore = false
         }) { visit in
-            SafariView(url: visit.url).ignoresSafeArea()
+            StoreBrowser(merchant: visit.merchant, url: visit.url) { cents in
+                store.note(search, merchant: visit.merchant, cents: cents, shippingCents: 0)
+                notedInStore = true
+            }
         }
         .sheet(item: $noting) { merchant in
             NoteSheet(
@@ -274,12 +281,15 @@ struct ResultView: View {
     private func stores(_ latest: [PriceNote]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(verbatim: t.storesTitle).font(.title3.weight(.bold))
+                Text(verbatim: t.storesOnline).font(.title3.weight(.bold))
                 Spacer()
                 Text(verbatim: "\(merchants.count)")
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+            Text(verbatim: t.storesHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Toggle(t.includeUsed, isOn: $includeUsed)
                 .font(.subheadline)
                 .tint(Theme.accent)
@@ -422,9 +432,19 @@ private struct MerchantRow: View {
                     }
                     Spacer(minLength: 4)
                     if note == nil {
-                        Image(systemName: "arrow.up.right")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Theme.accent)
+                        // "See the price" where there is room, an arrow elsewhere.
+                        ViewThatFits(in: .horizontal) {
+                            Label(t.seePrice, systemImage: "arrow.up.right")
+                                .labelStyle(.titleAndIcon)
+                                .font(.caption.weight(.bold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Theme.accent.opacity(0.18), in: Capsule())
+                            Image(systemName: "arrow.up.right").font(.footnote.weight(.bold))
+                        }
+                        .foregroundStyle(Theme.accent)
                     }
                 }
                 .contentShape(Rectangle())
@@ -446,9 +466,9 @@ private struct MerchantRow: View {
                 } else {
                     Label(t.notePrice, systemImage: "plus.circle.fill")
                         .labelStyle(.iconOnly)
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundStyle(Theme.mint)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 36, height: 44)
                 }
             }
             .buttonStyle(.plain)

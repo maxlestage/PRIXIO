@@ -1,5 +1,4 @@
 import PrixioCore
-import SafariServices
 import SwiftUI
 
 /// A square tile with a symbol, on the brand gradient.
@@ -193,20 +192,6 @@ struct Query: Hashable {
         size = search.size
         colour = search.colour
     }
-}
-
-/// The page of a store, inside the app.
-struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.preferredControlTintColor = UIColor(Theme.accent)
-        controller.dismissButtonStyle = .close
-        return controller
-    }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 /// The note under what the person wrote down.

@@ -196,6 +196,112 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(unknown, ["amazon", "cdiscount", "rakuten", "carrefour", "leclerc", "auchan"])
     }
 
+    // MARK: - Real prices, from Open Prices
+
+    private func fixture<Item: Decodable>(_ name: String, _ type: Item.Type) throws -> [Item] {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json"))
+        return try OpenPrices.decode(type, from: Data(contentsOf: url))
+    }
+
+    func testPricesSeenInStoresAreReadAndSummed() throws {
+        let prices = try fixture("prices-nutella", OpenPrice.self)
+        XCTAssertEqual(prices.count, 40)
+        let first = try XCTUnwrap(prices.first)
+        XCTAssertEqual(first.cents, 748)
+        XCTAssertEqual(first.store, "E. Leclerc")
+        XCTAssertEqual(first.city, "Vandœuvre-lès-Nancy")
+        XCTAssertEqual(first.date, "2026-11-04")
+        XCTAssertNotNil(first.day)
+
+        let summary = try XCTUnwrap(OpenSummary(prices: prices))
+        // Euros only, one price per store (its last), cheapest first.
+        XCTAssertTrue(summary.history.allSatisfy { $0.currency == "EUR" })
+        XCTAssertLessThan(summary.history.count, prices.count, "the prices in Danish kroner are left out")
+        XCTAssertEqual(Set(summary.latest.map(\.locationId)).count, summary.latest.count)
+        XCTAssertEqual(summary.latest.map(\.cents), summary.latest.map(\.cents).sorted())
+        XCTAssertEqual(summary.best?.cents, summary.lowest)
+        XCTAssertLessThanOrEqual(summary.lowest, summary.average)
+        XCTAssertLessThanOrEqual(summary.average, summary.highest)
+        XCTAssertEqual(summary.history.map(\.date), summary.history.map(\.date).sorted())
+        XCTAssertNil(OpenSummary(prices: []))
+        // Prices older than a year before the newest one are history, not offers.
+        XCTAssertEqual(OpenSummary.yearBefore("2026-11-04"), "2025-11-04")
+        XCTAssertTrue(summary.latest.allSatisfy { $0.date >= "2025-11-04" })
+        XCTAssertGreaterThan(summary.history.count, summary.latest.count)
+    }
+
+    func testOnlyTheProductAskedIsCalledExact() throws {
+        let nutella = try fixture("products-nutella", OpenProduct.self)
+        let kilo = try XCTUnwrap(nutella.first { $0.code == "3017620425035" })
+        XCTAssertEqual(kilo.title, "Nutella · 1 kg")
+        XCTAssertEqual(kilo.unitPrice(forCents: 748)?.cents, 748)
+        XCTAssertEqual(kilo.unitPrice(forCents: 748)?.unit, "kg")
+        let small = try XCTUnwrap(nutella.first { $0.code == "3017620422003" })
+        XCTAssertEqual(small.unitPrice(forCents: 400)?.cents, 1000, "400 g at 4 € is 10 € a kilo")
+
+        let asked = engine.understand("nutella 1 kg")
+        let ranked = OpenPrices.rank(nutella, named: asked.tokens, storage: [])
+        XCTAssertEqual(ranked.first?.product.code, "3017620425035")
+        XCTAssertEqual(ranked.first?.closeness, .exact)
+        XCTAssertEqual(ranked.filter { $0.closeness == .exact }.count, 1)
+
+        // "iPhone 17 Pro Max" is not "iPhone 17 Pro", and 512 Go is not 256 Go.
+        let iphones = try fixture("products-iphone", OpenProduct.self)
+        let max = ["iphone", "17", "pro", "max"]
+        let forMax = OpenPrices.rank(iphones, named: max, storage: ["256", "go"])
+        XCTAssertEqual(forMax.first?.closeness, .exact)
+        XCTAssertTrue(forMax.first?.product.productName?.contains("Pro Max") ?? false)
+        XCTAssertEqual(forMax.filter { $0.closeness == .exact }.count, 1)
+        let forPro = OpenPrices.rank(iphones, named: ["iphone", "17", "pro"], storage: [])
+        XCTAssertEqual(forPro.first?.closeness, .exact)
+        XCTAssertFalse(forPro.first?.product.productName?.contains("Max") ?? true)
+        XCTAssertEqual(forPro.last?.closeness, .similar)
+        let other = OpenPrices.rank(iphones, named: max, storage: ["512", "go"])
+        XCTAssertTrue(other.allSatisfy { $0.closeness == .similar })
+        XCTAssertTrue(OpenPrices.rank(iphones, named: ["galaxy", "s25"], storage: []).isEmpty)
+
+        // The words that name what is asked.
+        let iphone = engine.understand("iPhone 17 pro Max")
+        XCTAssertEqual(OpenPrices.naming(iphone, product: engine.exactProduct(for: iphone)), max)
+        let cola = try XCTUnwrap(engine.products.first { $0.id == "coca-cola-zero-1-5-l" })
+        XCTAssertEqual(OpenPrices.naming(engine.understand("coca"), product: cola), ["coca", "cola", "zero", "1", "5", "l"])
+        XCTAssertEqual(OpenPrices.naming(engine.understand("trouve-moi les AirPods les moins chers"), product: nil), ["airpods"])
+    }
+
+    func testRequestsGetShorterUntilSomethingIsFound() throws {
+        XCTAssertEqual(OpenPrices.requests(for: ["iphone", "17", "pro", "max"]), ["iphone 17 pro max", "iphone 17 pro", "iphone 17"])
+        XCTAssertEqual(OpenPrices.requests(for: ["nutella"]), ["nutella"])
+        XCTAssertEqual(OpenPrices.requests(for: ["nutella", "1", "kg"]), ["nutella 1 kg", "nutella 1", "nutella"])
+        XCTAssertEqual(OpenPrices.requests(for: ["17"]), [])
+        XCTAssertEqual(OpenPrices.requests(for: []), [])
+        XCTAssertEqual(
+            try XCTUnwrap(OpenPrices.productsURL(named: "pâte à tartiner")).absoluteString,
+            "https://prices.openfoodfacts.org/api/v1/products?product_name__like=p%C3%A2te%20%C3%A0%20tartiner&price_count__gte=1&order_by=-price_count&size=12"
+        )
+        XCTAssertEqual(
+            try XCTUnwrap(OpenPrices.pricesURL(code: "3017620425035")).absoluteString,
+            "https://prices.openfoodfacts.org/api/v1/prices?product_code=3017620425035&order_by=-date&size=100"
+        )
+    }
+
+    /// Asks Open Prices for real: only with PRIXIO_LIVE=1, never in the usual runs.
+    func testLiveOpenPrices() async throws {
+        guard ProcessInfo.processInfo.environment["PRIXIO_LIVE"] == "1" else {
+            throw XCTSkip("set PRIXIO_LIVE=1 to ask Open Prices")
+        }
+        let open = OpenPrices()
+        for text in ["nutella 1 kg", "iPhone 17 pro Max", "coca cola zero", "perceuse bosch"] {
+            let understood = engine.understand(text)
+            print(zip(understood.tokens, understood.tags).map { "\($0.0)/\($0.1.rawValue)" }.joined(separator: " "))
+            let matches = await open.matches(for: understood, product: engine.exactProduct(for: understood))
+            print("\(text): \(matches.count) match(es)")
+            for match in matches.prefix(3) {
+                let summary = OpenSummary(prices: (try? await open.prices(for: match.product)) ?? [])
+                print("   \(match.closeness) \(match.product.title) — \(summary?.latest.count ?? 0) stores, from \(summary?.lowest ?? 0) c, best at \(summary?.best?.store ?? "?") \(summary?.best?.city ?? "") on \(summary?.best?.date ?? "")")
+            }
+        }
+    }
+
     func testAlternativesAreOfTheSameKind() throws {
         let iphone = try XCTUnwrap(engine.products.first { $0.id == "apple-iphone-17-pro-max" })
         let others = engine.alternatives(to: iphone)

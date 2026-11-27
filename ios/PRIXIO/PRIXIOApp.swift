@@ -107,6 +107,7 @@ enum Prefs {
     static let includeUsed = "includeUsed"
     static let askPrice = "askPrice"
     static let hiddenMerchants = "hiddenMerchants"
+    static let openPrices = "openPrices"
 
     /// The stores turned off, from their saved list ("ebay,auchan").
     static func hidden(_ saved: String) -> Set<String> {
