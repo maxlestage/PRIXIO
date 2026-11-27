@@ -148,8 +148,10 @@ fn icon_pixels(size: u32, rounded: bool, scale: f32) -> Vec<u8> {
 pub fn app_store_icon() -> Vec<u8> {
     let rgba = icon_pixels(1024, false, 0.86);
     let rgb: Vec<u8> = rgba
-        .chunks_exact(4)
-        .flat_map(|p| [p[0], p[1], p[2]])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, _]| [r, g, b])
         .collect();
     encode(1024, 1024, &rgb, png::ColorType::Rgb)
 }
