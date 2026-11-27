@@ -1,0 +1,90 @@
+{
+ "models": [
+  {
+   "id": "rayon",
+   "kind": "logistic regression",
+   "classes": [
+    "phones",
+    "computers",
+    "tv",
+    "gaming",
+    "photo",
+    "audio",
+    "appliances",
+    "fashion",
+    "home",
+    "beauty",
+    "sport",
+    "tools",
+    "accessories",
+    "pets",
+    "toys",
+    "food",
+    "auto"
+   ],
+   "buckets": 16384,
+   "examples": 31210,
+   "accuracy": 0.6144,
+   "bytes": 557106
+  },
+  {
+   "id": "intention",
+   "kind": "logistic regression",
+   "classes": [
+    "product",
+    "cheapest",
+    "best",
+    "compare",
+    "timing",
+    "alternative"
+   ],
+   "buckets": 16384,
+   "examples": 33732,
+   "accuracy": 0.9783,
+   "bytes": 196636
+  },
+  {
+   "id": "etiquettes",
+   "kind": "averaged perceptron",
+   "classes": [
+    "O",
+    "TYPE",
+    "BRAND",
+    "MODEL",
+    "STORAGE",
+    "SIZE",
+    "COLOR",
+    "COND",
+    "PRICE"
+   ],
+   "buckets": 16384,
+   "examples": 33732,
+   "accuracy": 0.9044,
+   "bytes": 294946
+  }
+ ],
+ "languages": [
+  "fr",
+  "en",
+  "es"
+ ],
+ "units": [
+  "go",
+  "gb",
+  "to",
+  "tb",
+  "mo",
+  "mb",
+  "kg",
+  "cm",
+  "mm",
+  "ml",
+  "cl",
+  "mah",
+  "hz",
+  "w",
+  "eur",
+  "euros",
+  "pouces"
+ ]
+}

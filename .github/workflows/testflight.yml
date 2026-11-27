@@ -2,8 +2,8 @@
 # GitHub: nothing needs a Mac or a computer.
 #
 # - app: checks that the app exists in App Store Connect (bundle ID com.prixio.app);
-# - build: generates the Xcode project (XcodeGen), archives it on macOS with the
-#   newest Xcode, and uploads it; Apple signs it with cloud-managed certificates,
+# - build: tests the models and the search, generates the Xcode project
+#   (XcodeGen), archives it on macOS with the newest Xcode, and uploads it; Apple signs it with cloud-managed certificates,
 #   through the App Store Connect API key;
 # - testers: waits until Apple has processed the build, then gives it to the
 #   internal TestFlight group (created once, with every build).
@@ -74,6 +74,10 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+      # The trained models answer on Apple's system as they did when they were
+      # trained, and the search finds every product of the catalog.
+      - name: Models and search (swift test)
+        run: swift test --package-path ios/Core
       - name: Xcode project (XcodeGen)
         run: |
           brew install xcodegen

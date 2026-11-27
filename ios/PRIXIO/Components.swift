@@ -1,13 +1,14 @@
-import Charts
+import PrixioCore
+import SafariServices
 import SwiftUI
 
-/// The icon of a product: its category's symbol on the brand gradient.
-struct ProductTile: View {
-    let product: Product
-    var size: CGFloat = 52
+/// A square tile with a symbol, on the brand gradient.
+struct SymbolTile: View {
+    let symbol: String
+    var size: CGFloat = 46
 
     var body: some View {
-        Image(systemName: product.symbol)
+        Image(systemName: symbol)
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
@@ -16,82 +17,202 @@ struct ProductTile: View {
     }
 }
 
-/// A row of the lists: the product, its best price and how it moved.
-struct ProductRow: View {
-    let product: Product
-    var days = 30
+/// The tile of a store: its initial, not its logo (logos belong to the stores).
+struct MerchantTile: View {
+    let merchant: Merchant
+    var size: CGFloat = 42
 
     var body: some View {
-        let change = Catalog.change(of: product, days: days)
+        Text(verbatim: String(merchant.name.prefix(1)).uppercased())
+            .font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    /// A colour of its own, the same on every launch.
+    private var color: Color {
+        Color(hue: Double(Words.hash(merchant.id) % 360) / 360, saturation: 0.55, brightness: 0.72)
+    }
+}
+
+/// A small label: "Smartphones", "256 Go", "Budget 1 000 €".
+struct Chip: View {
+    let text: String
+    var symbol: String?
+    var tint: Color = .primary
+    var filled = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let symbol {
+                Image(systemName: symbol).imageScale(.small)
+            }
+            Text(verbatim: text)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(filled ? Color.white : tint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(filled ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(tint.opacity(0.12)), in: Capsule())
+    }
+}
+
+/// Chips on as many lines as they need.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indexes {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(
+                    at: CGPoint(x: x, y: bounds.minY + row.y),
+                    proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height)
+                )
+                x += min(size.width, bounds.width) + spacing
+            }
+        }
+    }
+
+    private struct Row {
+        var indexes: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var y: CGFloat = 0
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let item = min(size.width, width)
+            if !row.indexes.isEmpty, row.width + spacing + item > width {
+                rows.append(row)
+                row = Row(y: row.y + row.height + spacing)
+            }
+            row.width += (row.indexes.isEmpty ? 0 : spacing) + item
+            row.height = max(row.height, size.height)
+            row.indexes.append(index)
+        }
+        if !row.indexes.isEmpty { rows.append(row) }
+        return rows
+    }
+}
+
+/// What PRIXIO understood of a request, as chips.
+struct UnderstandingChips: View {
+    let engine: Engine
+    let understanding: Understanding
+    private let t = Strings.current
+
+    var body: some View {
+        FlowLayout {
+            if let department = Department.of(understanding.category) {
+                Chip(
+                    text: "\(department.name) · \(Int((understanding.categoryConfidence * 100).rounded())) %",
+                    symbol: department.symbol, filled: true
+                )
+            }
+            if understanding.intent != .product {
+                Chip(text: understanding.intent.label, symbol: "sparkles", tint: Theme.amber)
+            }
+            if let brand = understanding.brand {
+                Chip(text: brand, symbol: "building.2", tint: Theme.accent)
+            }
+            if let model = understanding.model {
+                Chip(text: model, symbol: "tag", tint: Theme.mint)
+            }
+            if let storage = understanding.storage {
+                Chip(text: storage, symbol: "internaldrive")
+            }
+            if let size = understanding.size {
+                Chip(text: size, symbol: "ruler")
+            }
+            if let colour = understanding.colour {
+                Chip(text: engine.lexicon.colourName(colour), symbol: "paintpalette")
+            }
+            if let condition = understanding.condition {
+                Chip(text: condition.label, symbol: "arrow.triangle.2.circlepath", tint: Theme.violet)
+            }
+            if let budget = understanding.budgetCents {
+                Chip(text: "\(t.budget) ≤ \(budget.eurosShort)", symbol: "eurosign.circle", tint: Theme.coral)
+            }
+        }
+    }
+}
+
+/// A row of the lists: a product of the catalog.
+struct ProductRow: View {
+    let engine: Engine
+    let product: Product
+
+    var body: some View {
         HStack(spacing: 14) {
-            ProductTile(product: product, size: 46)
+            SymbolTile(symbol: product.symbol)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: product.name.text)
+                Text(verbatim: product.fullName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
-                Text(verbatim: "\(product.brand) · \(String(format: Strings.current.offersFormat, product.offers.count))")
+                Text(verbatim: engine.lexicon.typeName(product.type).capitalized)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(verbatim: product.bestTotal.euros)
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                ChangeBadge(change: change)
-            }
         }
-        .padding(.vertical, 4)
-    }
-}
-
-/// `-12 %` in mint, `+4 %` in coral.
-struct ChangeBadge: View {
-    let change: Double
-
-    var body: some View {
-        let rounded = Int(change.rounded())
-        let color = rounded < 0 ? Theme.mint : rounded > 0 ? Theme.coral : Color.secondary
-        HStack(spacing: 2) {
-            Image(systemName: rounded < 0 ? "arrow.down.right" : rounded > 0 ? "arrow.up.right" : "equal")
-            Text(verbatim: "\(abs(rounded)) %")
-        }
-        .font(.caption2.weight(.bold).monospacedDigit())
-        .foregroundStyle(color)
-        .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(color.opacity(0.14), in: Capsule())
     }
 }
 
-/// The last days of the price, without axes.
-struct Sparkline: View {
-    let points: [PricePoint]
+/// Where a tap on a search or a product leads.
+struct Query: Hashable {
+    let text: String
+    var productID: String?
+    /// The variant chosen, when the search was saved with one.
+    var storage: String?
+    var size: String?
+    var colour: String?
 
-    var body: some View {
-        let low = points.map(\.euros).min() ?? 0
-        let high = points.map(\.euros).max() ?? 1
-        Chart(points) { point in
-            AreaMark(
-                x: .value("Date", point.date),
-                yStart: .value("Min", low),
-                yEnd: .value("Price", point.euros)
-            )
-            .foregroundStyle(Theme.mint.opacity(0.15))
-            LineMark(x: .value("Date", point.date), y: .value("Price", point.euros))
-                .foregroundStyle(Theme.mint)
-                .interpolationMethod(.catmullRom)
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartYScale(domain: low...max(high, low + 1))
-        .accessibilityHidden(true)
+    init(text: String, productID: String? = nil) {
+        self.text = text
+        self.productID = productID
+    }
+
+    init(_ search: SavedSearch) {
+        text = search.query
+        productID = search.productID
+        storage = search.storage
+        size = search.size
+        colour = search.colour
     }
 }
 
-/// The note under the sample data.
-struct DemoNote: View {
+/// The page of a store, inside the app.
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        controller.preferredControlTintColor = UIColor(Theme.accent)
+        controller.dismissButtonStyle = .close
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
+/// The note under what the person wrote down.
+struct NotedPricesNote: View {
     var body: some View {
-        Label(Strings.current.demoNote, systemImage: "info.circle")
+        Label(Strings.current.realPricesNote, systemImage: "info.circle")
             .font(.footnote)
             .foregroundStyle(.secondary)
     }

@@ -1,0 +1,545 @@
+import Charts
+import PrixioCore
+import SwiftUI
+
+/// The page of a search: what PRIXIO understood, the real stores that sell it (each
+/// opened on the request), and the prices the person noted there, compared.
+struct ResultView: View {
+    let engine: Engine
+    let query: Query
+
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    @AppStorage(Prefs.includeUsed) private var includeUsed = false
+    @AppStorage(Prefs.openInApp) private var openInApp = true
+    @AppStorage(Prefs.askPrice) private var askPrice = true
+    @AppStorage(Prefs.hiddenMerchants) private var hiddenMerchants = ""
+    @State private var storage: String?
+    @State private var size: String?
+    @State private var colour: String?
+    @State private var visit: Visit?
+    @State private var visited: Merchant?
+    @State private var noting: Merchant?
+    private let understanding: Understanding
+    private let product: Product?
+    private let t = Strings.current
+
+    private struct Visit: Identifiable {
+        let merchant: Merchant
+        let url: URL
+        var id: String { merchant.id }
+    }
+
+    init(engine: Engine, query: Query) {
+        self.engine = engine
+        self.query = query
+        let understanding = engine.understand(query.text)
+        let product = query.productID.flatMap { id in engine.products.first { $0.id == id } }
+            ?? engine.exactProduct(for: understanding)
+        self.understanding = understanding
+        self.product = product
+        // The variant saved with the search, else the one the request names.
+        func same(_ a: String, _ b: String?) -> Bool {
+            b.map { Words.normalize(a) == Words.normalize($0) } ?? false
+        }
+        _storage = State(initialValue: query.storage ?? product?.storages.first { same($0, understanding.storage) })
+        _size = State(initialValue: query.size ?? product?.sizes.first { same($0, understanding.size) })
+        _colour = State(initialValue: query.colour ?? product?.colours.first { $0 == understanding.colour })
+    }
+
+    // MARK: - What is searched
+
+    /// What is sent to the stores: the exact product and its variant, or the request.
+    private var searchQuery: String {
+        guard let product else { return understanding.searchText }
+        var parts = [product.fullName]
+        if let storage { parts.append(storage) }
+        if let size { parts.append(size) }
+        if let colour { parts.append(engine.lexicon.colourName(colour)) }
+        return parts.joined(separator: " ")
+    }
+
+    private var key: String {
+        Words.normalize(searchQuery).joined(separator: " ")
+    }
+
+    private var title: String {
+        product == nil ? understanding.title : searchQuery
+    }
+
+    private var search: SavedSearch {
+        SavedSearch(
+            key: key, title: title, query: product?.fullName ?? query.text, productID: product?.id,
+            category: product?.category ?? understanding.category,
+            storage: storage, size: size, colour: colour
+        )
+    }
+
+    /// The stores with a noted price first, cheapest total first, then the others.
+    private var merchants: [Merchant] {
+        let relevant = engine.merchants(
+            for: understanding, product: product,
+            includeUsed: includeUsed, hidden: Prefs.hidden(hiddenMerchants)
+        )
+        let noted = store.latest(for: key).compactMap { Merchants.merchant($0.merchantID) }
+        return noted + relevant.filter { !noted.contains($0) }
+    }
+
+    var body: some View {
+        let latest = store.latest(for: key)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                understood
+                if let product { variants(product) }
+                if let best = latest.first { bestCard(best, latest: latest) }
+                stores(latest)
+                history
+                if latest.first != nil { alert(latest[0]) }
+                NotedPricesNote()
+            }
+            .padding()
+            .animation(.spring(duration: 0.5, bounce: 0.25), value: latest)
+            .animation(.snappy, value: key)
+        }
+        .background(Theme.background)
+        .navigationTitle(product?.brand ?? t.results)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(.spring) { store.toggleFavorite(search) }
+                } label: {
+                    Image(systemName: store.isFavorite(key) ? "heart.fill" : "heart")
+                        .foregroundStyle(store.isFavorite(key) ? Theme.coral : Color.primary)
+                        .symbolEffect(.bounce, value: store.isFavorite(key))
+                }
+                .accessibilityLabel(t.follow)
+                .haptic(store.isFavorite(key), .success)
+            }
+        }
+        .fullScreenCover(item: $visit, onDismiss: {
+            // Back from the store: the price seen there can be written down.
+            if askPrice, let merchant = visited { noting = merchant }
+            visited = nil
+        }) { visit in
+            SafariView(url: visit.url).ignoresSafeArea()
+        }
+        .sheet(item: $noting) { merchant in
+            NoteSheet(
+                merchant: merchant, title: title,
+                previous: latest.first { $0.merchantID == merchant.id }
+            ) { cents, shipping in
+                store.note(search, merchant: merchant, cents: cents, shippingCents: shipping)
+            }
+        }
+    }
+
+    private func open(_ merchant: Merchant) {
+        guard let url = merchant.searchURL(for: searchQuery) else { return }
+        if openInApp {
+            visited = merchant
+            visit = Visit(merchant: merchant, url: url)
+        } else {
+            openURL(url)
+        }
+    }
+
+    // MARK: - Sections
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            SymbolTile(symbol: product?.symbol ?? Department.of(understanding.category)?.symbol ?? "magnifyingglass", size: 60)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title)
+                    .font(.title3.weight(.bold))
+                if let product {
+                    Text(verbatim: "\(product.department?.name ?? "") · \(engine.lexicon.typeName(product.type))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(verbatim: t.freeSearch)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var understood: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(t.understood, systemImage: "brain")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            UnderstandingChips(engine: engine, understanding: understanding)
+            if let hint = understanding.intent.hint {
+                Text(verbatim: hint)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if !understanding.compared.isEmpty {
+                ForEach(understanding.compared, id: \.self) { phrase in
+                    NavigationLink(value: Query(text: phrase)) {
+                        Label(Words.title(Words.normalize(phrase)), systemImage: "arrow.right.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+            if understanding.intent == .alternative, let product {
+                ForEach(engine.alternatives(to: product)) { other in
+                    NavigationLink(value: Query(text: other.fullName, productID: other.id)) {
+                        Label(other.fullName, systemImage: "arrow.triangle.branch")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    @ViewBuilder private func variants(_ product: Product) -> some View {
+        if !(product.storages.isEmpty && product.sizes.isEmpty && product.colours.isEmpty) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: t.exactVariant)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                picker(product.storages, selection: $storage) { $0 }
+                picker(product.sizes, selection: $size) { $0 }
+                picker(product.colours, selection: $colour) { engine.lexicon.colourName($0).capitalized }
+            }
+            .haptic(key)
+        }
+    }
+
+    @ViewBuilder private func picker(
+        _ options: [String], selection: Binding<String?>, name: @escaping (String) -> String
+    ) -> some View {
+        if !options.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(options, id: \.self) { option in
+                        let selected = selection.wrappedValue == option
+                        Button {
+                            selection.wrappedValue = selected ? nil : option
+                        } label: {
+                            Text(verbatim: name(option))
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(selected ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.card), in: Capsule())
+                                .overlay(Capsule().stroke(selected ? Color.clear : Theme.line))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func bestCard(_ best: PriceNote, latest: [PriceNote]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: t.lowestTotal).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: best.total.euros)
+                        .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
+                        .contentTransition(.numericText())
+                }
+                Spacer()
+                if let merchant = Merchants.merchant(best.merchantID) {
+                    Text(verbatim: merchant.name)
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.mint, in: Capsule())
+                        .foregroundStyle(.black)
+                }
+            }
+            if let highest = latest.last, highest.total > best.total {
+                Label {
+                    Text(verbatim: "\(t.saving) : \((highest.total - best.total).euros)")
+                } icon: {
+                    Image(systemName: "arrow.down.circle.fill")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mint)
+            }
+            Text(verbatim: String(format: t.notedOn, best.date.formatted(date: .abbreviated, time: .shortened)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .card(highlight: Theme.mint)
+    }
+
+    private func stores(_ latest: [PriceNote]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(verbatim: t.storesTitle).font(.title3.weight(.bold))
+                Spacer()
+                Text(verbatim: "\(merchants.count)")
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Toggle(t.includeUsed, isOn: $includeUsed)
+                .font(.subheadline)
+                .tint(Theme.accent)
+            VStack(spacing: 8) {
+                ForEach(Array(merchants.enumerated()), id: \.element.id) { rank, merchant in
+                    let note = latest.first { $0.merchantID == merchant.id }
+                    MerchantRow(
+                        merchant: merchant, note: note,
+                        best: note != nil && rank == 0,
+                        open: { open(merchant) },
+                        edit: { noting = merchant }
+                    )
+                    .contextMenu {
+                        if note != nil {
+                            Button(role: .destructive) {
+                                withAnimation { store.removeNotes(for: key, merchantID: merchant.id) }
+                            } label: {
+                                Label(t.removePrice, systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .haptic(includeUsed)
+    }
+
+    @ViewBuilder private var history: some View {
+        let notes = store.notes(for: key)
+        if notes.count >= 2 {
+            let low = notes.map(\.euros).min() ?? 0
+            let high = notes.map(\.euros).max() ?? 1
+            let margin = max((high - low) * 0.15, 1)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: t.historyTitle).font(.title3.weight(.bold))
+                Chart(notes) { note in
+                    LineMark(x: .value("Date", note.date), y: .value("Price", note.euros))
+                        .foregroundStyle(Theme.mint)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    PointMark(x: .value("Date", note.date), y: .value("Price", note.euros))
+                        .foregroundStyle(Theme.mint)
+                }
+                .chartYScale(domain: (low - margin)...(high + margin))
+                .frame(height: 170)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                Text(verbatim: String(format: t.historyCount, notes.count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func alert(_ best: PriceNote) -> some View {
+        let target = store.target(for: key)
+        let reached = store.reached(key)
+        let step = best.total < 10_000 ? 100 : 500
+        let lower = Double(max(best.total / 2 / step * step, step))
+        let upper = Double((best.total * 11 / 10 / step + 1) * step)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(t.alertTitle, systemImage: reached ? "bell.badge.fill" : "bell")
+                    .font(.title3.weight(.bold))
+                    .symbolEffect(.bounce, value: reached)
+                Spacer()
+                Toggle(t.alertTitle, isOn: Binding(
+                    get: { target != nil },
+                    set: { on in
+                        withAnimation(.spring) {
+                            store.setTarget(on ? best.total * 9 / 10 / step * step : nil, for: search)
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .tint(Theme.mint)
+            }
+            if let target {
+                HStack {
+                    Text(verbatim: t.target).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(verbatim: target.eurosShort)
+                        .font(.title2.weight(.heavy).monospacedDigit())
+                        .foregroundStyle(Theme.mint)
+                        .contentTransition(.numericText())
+                }
+                Slider(
+                    value: Binding(
+                        get: { min(max(Double(target), lower), upper) },
+                        set: { store.setTarget(Int($0) / step * step, for: search) }
+                    ),
+                    in: lower...upper,
+                    step: Double(step)
+                )
+                .tint(Theme.mint)
+                Text(verbatim: reached ? t.reached : t.notReached)
+                    .font(.subheadline)
+                    .foregroundStyle(reached ? Theme.mint : Color.secondary)
+            } else {
+                Text(verbatim: t.alertOff)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .card(highlight: reached ? Theme.mint : nil)
+        .haptic(reached, .success)
+    }
+}
+
+/// A store: a tap opens its search for the request; the price seen there is noted on
+/// the right.
+private struct MerchantRow: View {
+    let merchant: Merchant
+    let note: PriceNote?
+    let best: Bool
+    let open: () -> Void
+    let edit: () -> Void
+    private let t = Strings.current
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    MerchantTile(merchant: merchant)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: merchant.name).font(.headline)
+                            if best {
+                                Text(verbatim: t.best)
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Theme.mint, in: Capsule())
+                                    .foregroundStyle(.black)
+                            }
+                        }
+                        Text(verbatim: "\(merchant.kind.label) · \(merchant.domain)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if note == nil {
+                        Image(systemName: "arrow.up.right")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(t.openStore)
+
+            Button(action: edit) {
+                if let note {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(verbatim: note.total.euros)
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(best ? Theme.mint : Color.primary)
+                            .contentTransition(.numericText())
+                        Text(verbatim: note.shippingCents == 0 ? t.shippingFree : "\(note.cents.euros) + \(note.shippingCents.euros)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label(t.notePrice, systemImage: "plus.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .font(.title2)
+                        .foregroundStyle(Theme.mint)
+                        .frame(width: 44, height: 44)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t.notePrice)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(best ? Theme.mint.opacity(0.1) : Theme.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(best ? Theme.mint.opacity(0.5) : Theme.line)
+        )
+    }
+}
+
+/// Writes down the price seen in a store, and its shipping.
+private struct NoteSheet: View {
+    let merchant: Merchant
+    let title: String
+    let previous: PriceNote?
+    let save: (Int, Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var price = ""
+    @State private var shipping = ""
+    @FocusState private var focused: Bool
+    private let t = Strings.current
+
+    /// "1 479,00" or "1479.5" as cents.
+    private func cents(_ text: String) -> Int? {
+        let cleaned = text
+            .replacingOccurrences(of: ",", with: ".")
+            .filter { $0.isNumber || $0 == "." }
+        guard let value = Double(cleaned), value >= 0, value < 1_000_000 else { return nil }
+        return Int((value * 100).rounded())
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        MerchantTile(merchant: merchant)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: merchant.name).font(.headline)
+                            Text(verbatim: title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                }
+                Section {
+                    LabeledContent(t.priceSeen) {
+                        TextField("0,00", text: $price)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focused)
+                    }
+                    LabeledContent(t.shipping) {
+                        TextField("0,00", text: $shipping)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                } footer: {
+                    Text(verbatim: t.noteFooter)
+                }
+            }
+            .navigationTitle(t.notePrice)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(t.later) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(t.save) {
+                        if let amount = cents(price), amount > 0 {
+                            save(amount, cents(shipping) ?? 0)
+                        }
+                        dismiss()
+                    }
+                    .disabled((cents(price) ?? 0) <= 0)
+                }
+            }
+            .onAppear {
+                if let previous {
+                    price = String(format: "%.2f", Double(previous.cents) / 100)
+                    shipping = previous.shippingCents == 0 ? "" : String(format: "%.2f", Double(previous.shippingCents) / 100)
+                }
+                focused = true
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

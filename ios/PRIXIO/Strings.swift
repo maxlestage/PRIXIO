@@ -1,4 +1,5 @@
-// Generated from one table: every text exists in French, English and Spanish.
+// Written by Tools/strings.py from one table: every text exists in French, English
+// and Spanish.
 
 import Foundation
 
@@ -17,68 +18,134 @@ enum Language {
         }
         return .en
     }()
+
+    var code: String {
+        switch self {
+        case .fr: return "fr"
+        case .en: return "en"
+        case .es: return "es"
+        }
+    }
 }
 
 struct Strings {
     let tagline: String
     let slogan: String
-    let demoNote: String
     let tabSearch: String
     let tabPrices: String
     let tabFavorites: String
-    let tabDeals: String
+    let tabSettings: String
+    let bootCatalog: String
+    let bootStores: String
+    let bootDepartments: String
+    let bootIntents: String
+    let bootTags: String
+    let bootProducts: String
+    let bootStoreCount: String
+    let bootFailed: String
     let searchPrompt: String
-    let all: String
-    let bestOffers: String
+    let understood: String
+    let searchInStores: String
+    let catalogMatches: String
+    let tryAsking: String
+    let recents: String
+    let clear: String
+    let departments: String
     let results: String
-    let noResults: String
-    let noResultsHint: String
-    let seller: String
-    let offersFormat: String
-    let checkedFormat: String
-    let lowestTotal: String
-    let saving: String
-    let sortLabel: String
-    let sortListed: String
-    let sortTotal: String
-    let includeUsed: String
-    let shipping: String
-    let free: String
-    let inStock: String
-    let outOfStock: String
-    let deliveryFormat: String
+    let freeSearch: String
+    let budget: String
+    let intentProduct: String
+    let intentCheapest: String
+    let intentBest: String
+    let intentCompare: String
+    let intentTiming: String
+    let intentAlternative: String
+    let hintCheapest: String
+    let hintBest: String
+    let hintCompare: String
+    let hintTiming: String
+    let hintAlternative: String
     let conditionNew: String
     let conditionRefurbished: String
     let conditionUsed: String
+    let exactVariant: String
+    let storesTitle: String
+    let includeUsed: String
+    let kindBrand: String
+    let kindSpecialist: String
+    let kindGeneral: String
+    let kindRefurbished: String
+    let kindUsed: String
+    let openStore: String
     let best: String
-    let offersTitle: String
-    let buy: String
-    let buyDemoTitle: String
-    let buyDemoText: String
-    let ok: String
+    let lowestTotal: String
+    let saving: String
+    let notedOn: String
+    let notePrice: String
+    let priceSeen: String
+    let shipping: String
+    let shippingFree: String
+    let noteFooter: String
+    let later: String
+    let save: String
+    let removePrice: String
     let historyTitle: String
-    let currentPrice: String
-    let lowest: String
-    let highest: String
-    let average: String
-    let verdictGood: String
-    let verdictMid: String
-    let verdictHigh: String
+    let historyCount: String
     let alertTitle: String
+    let alertOff: String
     let target: String
     let follow: String
     let reached: String
     let notReached: String
+    let realPricesNote: String
     let pricesTitle: String
-    let days30: String
+    let emptyPrices: String
+    let emptyPricesHint: String
     let favoritesTitle: String
     let emptyFavorites: String
     let emptyFavoritesHint: String
-    let dealsTitle: String
-    let historicLow: String
-    let drop: String
-    let noDeals: String
-    let periods: [String]
+    let noPriceYet: String
+    let storesCompared: String
+    let settingsSearch: String
+    let openInApp: String
+    let askPrice: String
+    let askPriceFooter: String
+    let storesFooter: String
+    let settingsIntelligence: String
+    let modelsTitle: String
+    let modelsFooter: String
+    let modelsIntro: String
+    let tryModels: String
+    let modelRayon: String
+    let modelIntention: String
+    let modelEtiquettes: String
+    let modelRayonRole: String
+    let modelIntentionRole: String
+    let modelEtiquettesRole: String
+    let modelExamples: String
+    let modelClasses: String
+    let modelAccuracy: String
+    let modelSize: String
+    let settingsAppearance: String
+    let bootAnimation: String
+    let haptics: String
+    let replayBoot: String
+    let settingsData: String
+    let erase: String
+    let eraseConfirm: String
+    let eraseFooter: String
+    let about: String
+    let version: String
+    let privacyDevice: String
+    let privacyNone: String
+    let website: String
+    let credits: String
+    let creditsBy: String
+    let creditsSwift: String
+    let creditsModels: String
+    let creditsSite: String
+    let creditsMarks: String
+    let examples: [String]
 
     static var current: Strings {
         switch Language.current {
@@ -91,186 +158,360 @@ struct Strings {
     static let fr = Strings(
         tagline: "Le meilleur prix, partout.",
         slogan: "Ne paye plus jamais trop cher.",
-        demoNote: "Données d'exemple : prix et vendeurs fictifs.",
         tabSearch: "Recherche",
         tabPrices: "Prix",
         tabFavorites: "Favoris",
-        tabDeals: "Bons plans",
+        tabSettings: "Réglages",
+        bootCatalog: "Catalogue",
+        bootStores: "Boutiques",
+        bootDepartments: "%d rayons",
+        bootIntents: "%d intentions",
+        bootTags: "%d étiquettes",
+        bootProducts: "%d produits",
+        bootStoreCount: "%d sites",
+        bootFailed: "Les modèles n'ont pas pu être lus.",
         searchPrompt: "Produit, marque, référence…",
-        all: "Tout",
-        bestOffers: "Meilleures offres",
+        understood: "Compris par PRIXIO",
+        searchInStores: "Chercher dans %d boutiques",
+        catalogMatches: "Produits reconnus",
+        tryAsking: "Essayez de demander",
+        recents: "Recherches récentes",
+        clear: "Effacer",
+        departments: "Rayons",
         results: "Résultats",
-        noResults: "Aucun produit trouvé",
-        noResultsHint: "Essayez un autre nom ou une autre marque.",
-        seller: "Vendeur",
-        offersFormat: "%d offres",
-        checkedFormat: "Vérifié il y a %d min",
-        lowestTotal: "Meilleur prix total",
-        saving: "Économie",
-        sortLabel: "Trier par",
-        sortListed: "Prix affiché",
-        sortTotal: "Prix total",
-        includeUsed: "Inclure reconditionné et occasion",
-        shipping: "Livraison",
-        free: "offerte",
-        inStock: "En stock",
-        outOfStock: "Indisponible",
-        deliveryFormat: "livré sous %d j",
+        freeSearch: "Recherche libre dans les boutiques",
+        budget: "Budget",
+        intentProduct: "Produit",
+        intentCheapest: "Le moins cher",
+        intentBest: "Le meilleur",
+        intentCompare: "Comparaison",
+        intentTiming: "Acheter ou attendre",
+        intentAlternative: "Alternative",
+        hintCheapest: "Ouvrez chaque boutique, puis notez les prix que vous voyez : PRIXIO les classe au prix total, livraison incluse.",
+        hintBest: "Les boutiques ci-dessous s'ouvrent sur votre demande. Les comparatifs détaillés arriveront avec l'assistant.",
+        hintCompare: "Ouvrez chaque produit pour comparer ses boutiques et ses prix.",
+        hintTiming: "Notez le prix du jour et fixez un objectif : PRIXIO garde l'historique de vos relevés et vous dit quand l'objectif est atteint.",
+        hintAlternative: "Voici des produits du même type, d'autres marques d'abord.",
         conditionNew: "Neuf",
         conditionRefurbished: "Reconditionné",
         conditionUsed: "Occasion",
-        best: "Meilleure offre",
-        offersTitle: "Offres",
-        buy: "Acheter chez le vendeur",
-        buyDemoTitle: "Version de démonstration",
-        buyDemoText: "Les liens directs vers les vendeurs arriveront avec les marchands partenaires.",
-        ok: "OK",
-        historyTitle: "Historique des prix",
-        currentPrice: "Actuel",
-        lowest: "Plus bas",
-        highest: "Plus haut",
-        average: "Moyen",
-        verdictGood: "Prix historiquement intéressant",
-        verdictMid: "Prix moyen",
-        verdictHigh: "Prix actuellement élevé",
+        exactVariant: "Le modèle exact",
+        storesTitle: "Boutiques",
+        includeUsed: "Reconditionné et occasion",
+        kindBrand: "Boutique de la marque",
+        kindSpecialist: "Spécialiste",
+        kindGeneral: "Généraliste",
+        kindRefurbished: "Reconditionné",
+        kindUsed: "Occasion",
+        openStore: "Ouvre la recherche dans cette boutique",
+        best: "Meilleur prix",
+        lowestTotal: "Meilleur prix total noté",
+        saving: "Économie",
+        notedOn: "Noté le %@",
+        notePrice: "Noter le prix",
+        priceSeen: "Prix vu",
+        shipping: "Livraison",
+        shippingFree: "livraison offerte",
+        noteFooter: "Le prix que vous avez vu dans cette boutique. PRIXIO n'en invente aucun.",
+        later: "Plus tard",
+        save: "Enregistrer",
+        removePrice: "Supprimer ce prix",
+        historyTitle: "Historique de vos relevés",
+        historyCount: "%d prix notés",
         alertTitle: "Alerte de prix",
+        alertOff: "Activez l'alerte pour fixer le prix que vous attendez.",
         target: "Objectif",
         follow: "Suivre ce produit",
-        reached: "Seuil atteint : c'est le moment d'acheter.",
-        notReached: "PRIXIO vous préviendra quand le prix passera sous votre objectif.",
-        pricesTitle: "Évolution des prix",
-        days30: "30 jours",
+        reached: "Objectif atteint : c'est le moment d'acheter.",
+        notReached: "PRIXIO compare cet objectif aux prix que vous notez.",
+        realPricesNote: "PRIXIO ouvre la vraie recherche de chaque boutique et compare les prix que vous y notez. Aucun prix n'est inventé ; les prix en direct arriveront avec les flux des marchands.",
+        pricesTitle: "Mes prix",
+        emptyPrices: "Aucun prix noté",
+        emptyPricesHint: "Cherchez un produit, ouvrez une boutique, puis notez le prix que vous y voyez : il apparaît ici.",
         favoritesTitle: "Favoris",
         emptyFavorites: "Aucun produit suivi",
-        emptyFavoritesHint: "Touchez le cœur d'un produit pour suivre son prix et fixer une alerte.",
-        dealsTitle: "Bons plans",
-        historicLow: "Prix historiquement bas",
-        drop: "Baisse de prix",
-        noDeals: "Aucun bon plan pour l'instant",
-        periods: ["7 j", "30 j", "90 j", "6 mois", "1 an"]
+        emptyFavoritesHint: "Touchez le cœur d'une recherche pour la retrouver ici.",
+        noPriceYet: "Aucun prix noté",
+        storesCompared: "%d boutiques",
+        settingsSearch: "Recherche",
+        openInApp: "Ouvrir les boutiques dans PRIXIO",
+        askPrice: "Proposer de noter le prix au retour",
+        askPriceFooter: "En revenant d'une boutique, PRIXIO vous propose de noter le prix que vous y avez vu.",
+        storesFooter: "Chaque boutique s'ouvre sur sa propre recherche. PRIXIO n'est affilié à aucune d'elles.",
+        settingsIntelligence: "Intelligence",
+        modelsTitle: "Modèles entraînés",
+        modelsFooter: "Les modèles tournent sur votre iPhone : vos recherches ne sont envoyées à personne.",
+        modelsIntro: "Trois modèles entraînés pour PRIXIO lisent chaque recherche, en français, en anglais et en espagnol.",
+        tryModels: "Essayer les modèles",
+        modelRayon: "Rayon",
+        modelIntention: "Intention",
+        modelEtiquettes: "Étiquettes",
+        modelRayonRole: "Reconnaît le rayon d'une recherche pour choisir les bonnes boutiques.",
+        modelIntentionRole: "Comprend ce que vous demandez : le moins cher, le meilleur, une comparaison, une alternative, le bon moment.",
+        modelEtiquettesRole: "Lit chaque mot : marque, modèle, stockage, taille, couleur, état, budget.",
+        modelExamples: "Exemples d'entraînement",
+        modelClasses: "Réponses possibles",
+        modelAccuracy: "Justesse sur des produits jamais vus",
+        modelSize: "Taille",
+        settingsAppearance: "Apparence",
+        bootAnimation: "Animation de démarrage",
+        haptics: "Vibrations",
+        replayBoot: "Revoir le démarrage",
+        settingsData: "Données",
+        erase: "Effacer mes prix et mes favoris",
+        eraseConfirm: "Effacer tous les prix notés, les favoris, les alertes et les recherches récentes ?",
+        eraseFooter: "Tout est gardé sur cet iPhone uniquement.",
+        about: "À propos",
+        version: "Version",
+        privacyDevice: "Vos recherches sont lues sur votre iPhone",
+        privacyNone: "Aucun compte, aucun traceur, aucune publicité",
+        website: "Site web de PRIXIO",
+        credits: "Crédits",
+        creditsBy: "Conçu et développé par",
+        creditsSwift: "Application écrite en Swift",
+        creditsModels: "Modèles entraînés pour PRIXIO",
+        creditsSite: "Site écrit en Rust avec Paquets",
+        creditsMarks: "Les marques et les enseignes citées appartiennent à leurs propriétaires ; PRIXIO n'est affilié à aucune d'elles.",
+        examples: ["iPhone 17 Pro Max 256 Go", "Trouve-moi les AirPods les moins chers", "PS5 Pro vs Xbox Series X", "Meilleur ordinateur portable pour moins de 1 000 €", "Alternative moins chère au Dyson V15"]
     )
 
     static let en = Strings(
         tagline: "The best price, everywhere.",
         slogan: "Never overpay again.",
-        demoNote: "Sample data: made-up prices and sellers.",
         tabSearch: "Search",
         tabPrices: "Prices",
         tabFavorites: "Favorites",
-        tabDeals: "Deals",
+        tabSettings: "Settings",
+        bootCatalog: "Catalog",
+        bootStores: "Stores",
+        bootDepartments: "%d departments",
+        bootIntents: "%d intents",
+        bootTags: "%d tags",
+        bootProducts: "%d products",
+        bootStoreCount: "%d sites",
+        bootFailed: "The models could not be read.",
         searchPrompt: "Product, brand, model…",
-        all: "All",
-        bestOffers: "Best offers",
+        understood: "Understood by PRIXIO",
+        searchInStores: "Search in %d stores",
+        catalogMatches: "Recognized products",
+        tryAsking: "Try asking",
+        recents: "Recent searches",
+        clear: "Clear",
+        departments: "Departments",
         results: "Results",
-        noResults: "No product found",
-        noResultsHint: "Try another name or brand.",
-        seller: "Seller",
-        offersFormat: "%d offers",
-        checkedFormat: "Checked %d min ago",
-        lowestTotal: "Best total price",
-        saving: "Saving",
-        sortLabel: "Sort by",
-        sortListed: "Listed price",
-        sortTotal: "Total price",
-        includeUsed: "Include refurbished and used",
-        shipping: "Shipping",
-        free: "free",
-        inStock: "In stock",
-        outOfStock: "Out of stock",
-        deliveryFormat: "delivered in %d d",
+        freeSearch: "Open search in the stores",
+        budget: "Budget",
+        intentProduct: "Product",
+        intentCheapest: "Cheapest",
+        intentBest: "The best",
+        intentCompare: "Comparison",
+        intentTiming: "Buy or wait",
+        intentAlternative: "Alternative",
+        hintCheapest: "Open each store, then note the prices you see: PRIXIO ranks them by total price, shipping included.",
+        hintBest: "The stores below open on your request. Detailed comparisons will come with the assistant.",
+        hintCompare: "Open each product to compare its stores and prices.",
+        hintTiming: "Note today's price and set a target: PRIXIO keeps the history of your notes and tells you when the target is reached.",
+        hintAlternative: "Here are products of the same kind, other brands first.",
         conditionNew: "New",
         conditionRefurbished: "Refurbished",
         conditionUsed: "Used",
-        best: "Best offer",
-        offersTitle: "Offers",
-        buy: "Buy from the seller",
-        buyDemoTitle: "Demo version",
-        buyDemoText: "Direct links to sellers will come with partner merchants.",
-        ok: "OK",
-        historyTitle: "Price history",
-        currentPrice: "Current",
-        lowest: "Lowest",
-        highest: "Highest",
-        average: "Average",
-        verdictGood: "Historically good price",
-        verdictMid: "Average price",
-        verdictHigh: "Price currently high",
+        exactVariant: "The exact model",
+        storesTitle: "Stores",
+        includeUsed: "Refurbished and used",
+        kindBrand: "Brand store",
+        kindSpecialist: "Specialist",
+        kindGeneral: "General store",
+        kindRefurbished: "Refurbished",
+        kindUsed: "Second hand",
+        openStore: "Opens the search in this store",
+        best: "Best price",
+        lowestTotal: "Best total price noted",
+        saving: "Saving",
+        notedOn: "Noted on %@",
+        notePrice: "Note the price",
+        priceSeen: "Price seen",
+        shipping: "Shipping",
+        shippingFree: "free shipping",
+        noteFooter: "The price you saw in this store. PRIXIO makes none up.",
+        later: "Later",
+        save: "Save",
+        removePrice: "Remove this price",
+        historyTitle: "History of your notes",
+        historyCount: "%d prices noted",
         alertTitle: "Price alert",
+        alertOff: "Turn the alert on to set the price you are waiting for.",
         target: "Target",
         follow: "Follow this product",
         reached: "Target reached: time to buy.",
-        notReached: "PRIXIO will let you know when the price drops below your target.",
-        pricesTitle: "Price trends",
-        days30: "30 days",
+        notReached: "PRIXIO compares this target with the prices you note.",
+        realPricesNote: "PRIXIO opens each store's real search and compares the prices you note there. No price is made up; live prices will come with the merchants' feeds.",
+        pricesTitle: "My prices",
+        emptyPrices: "No price noted",
+        emptyPricesHint: "Search for a product, open a store, then note the price you see there: it shows up here.",
         favoritesTitle: "Favorites",
         emptyFavorites: "No product followed",
-        emptyFavoritesHint: "Tap the heart of a product to follow its price and set an alert.",
-        dealsTitle: "Deals",
-        historicLow: "Historic low",
-        drop: "Price drop",
-        noDeals: "No deal right now",
-        periods: ["7 d", "30 d", "90 d", "6 mo", "1 yr"]
+        emptyFavoritesHint: "Tap the heart of a search to find it here.",
+        noPriceYet: "No price noted yet",
+        storesCompared: "%d stores",
+        settingsSearch: "Search",
+        openInApp: "Open stores inside PRIXIO",
+        askPrice: "Offer to note the price on return",
+        askPriceFooter: "Back from a store, PRIXIO offers to note the price you saw there.",
+        storesFooter: "Each store opens on its own search. PRIXIO is not affiliated with any of them.",
+        settingsIntelligence: "Intelligence",
+        modelsTitle: "Trained models",
+        modelsFooter: "The models run on your iPhone: your searches are sent to no one.",
+        modelsIntro: "Three models trained for PRIXIO read every search, in French, English and Spanish.",
+        tryModels: "Try the models",
+        modelRayon: "Department",
+        modelIntention: "Intent",
+        modelEtiquettes: "Tags",
+        modelRayonRole: "Recognizes the department of a search to pick the right stores.",
+        modelIntentionRole: "Understands what you ask for: the cheapest, the best, a comparison, an alternative, the right time.",
+        modelEtiquettesRole: "Reads every word: brand, model, storage, size, colour, condition, budget.",
+        modelExamples: "Training examples",
+        modelClasses: "Possible answers",
+        modelAccuracy: "Accuracy on products never seen",
+        modelSize: "Size",
+        settingsAppearance: "Appearance",
+        bootAnimation: "Boot animation",
+        haptics: "Haptics",
+        replayBoot: "Replay the boot screen",
+        settingsData: "Data",
+        erase: "Erase my prices and favorites",
+        eraseConfirm: "Erase every noted price, favorite, alert and recent search?",
+        eraseFooter: "Everything is kept on this iPhone only.",
+        about: "About",
+        version: "Version",
+        privacyDevice: "Your searches are read on your iPhone",
+        privacyNone: "No account, no tracker, no ads",
+        website: "PRIXIO website",
+        credits: "Credits",
+        creditsBy: "Designed and developed by",
+        creditsSwift: "App written in Swift",
+        creditsModels: "Models trained for PRIXIO",
+        creditsSite: "Website written in Rust with Paquets",
+        creditsMarks: "The brands and stores named belong to their owners; PRIXIO is not affiliated with any of them.",
+        examples: ["iPhone 17 Pro Max 256 GB", "Find me the cheapest AirPods", "PS5 Pro vs Xbox Series X", "Best laptop under 1,000 €", "Cheaper alternative to the Dyson V15"]
     )
 
     static let es = Strings(
         tagline: "El mejor precio, en todas partes.",
         slogan: "No vuelvas a pagar de más.",
-        demoNote: "Datos de ejemplo: precios y vendedores ficticios.",
         tabSearch: "Buscar",
         tabPrices: "Precios",
         tabFavorites: "Favoritos",
-        tabDeals: "Chollos",
+        tabSettings: "Ajustes",
+        bootCatalog: "Catálogo",
+        bootStores: "Tiendas",
+        bootDepartments: "%d secciones",
+        bootIntents: "%d intenciones",
+        bootTags: "%d etiquetas",
+        bootProducts: "%d productos",
+        bootStoreCount: "%d sitios",
+        bootFailed: "No se han podido leer los modelos.",
         searchPrompt: "Producto, marca, referencia…",
-        all: "Todo",
-        bestOffers: "Mejores ofertas",
+        understood: "Entendido por PRIXIO",
+        searchInStores: "Buscar en %d tiendas",
+        catalogMatches: "Productos reconocidos",
+        tryAsking: "Prueba a pedir",
+        recents: "Búsquedas recientes",
+        clear: "Borrar",
+        departments: "Secciones",
         results: "Resultados",
-        noResults: "Ningún producto encontrado",
-        noResultsHint: "Prueba con otro nombre u otra marca.",
-        seller: "Vendedor",
-        offersFormat: "%d ofertas",
-        checkedFormat: "Comprobado hace %d min",
-        lowestTotal: "Mejor precio total",
-        saving: "Ahorro",
-        sortLabel: "Ordenar por",
-        sortListed: "Precio mostrado",
-        sortTotal: "Precio total",
-        includeUsed: "Incluir reacondicionado y de segunda mano",
-        shipping: "Envío",
-        free: "gratis",
-        inStock: "En stock",
-        outOfStock: "Agotado",
-        deliveryFormat: "entrega en %d d",
+        freeSearch: "Búsqueda libre en las tiendas",
+        budget: "Presupuesto",
+        intentProduct: "Producto",
+        intentCheapest: "Lo más barato",
+        intentBest: "Lo mejor",
+        intentCompare: "Comparación",
+        intentTiming: "Comprar o esperar",
+        intentAlternative: "Alternativa",
+        hintCheapest: "Abre cada tienda y anota los precios que veas: PRIXIO los ordena por precio total, con el envío incluido.",
+        hintBest: "Las tiendas de abajo se abren con tu búsqueda. Las comparativas detalladas llegarán con el asistente.",
+        hintCompare: "Abre cada producto para comparar sus tiendas y precios.",
+        hintTiming: "Anota el precio de hoy y fija un objetivo: PRIXIO guarda el historial de tus anotaciones y te dice cuándo se alcanza.",
+        hintAlternative: "Aquí tienes productos del mismo tipo, primero de otras marcas.",
         conditionNew: "Nuevo",
         conditionRefurbished: "Reacondicionado",
         conditionUsed: "Segunda mano",
-        best: "Mejor oferta",
-        offersTitle: "Ofertas",
-        buy: "Comprar al vendedor",
-        buyDemoTitle: "Versión de demostración",
-        buyDemoText: "Los enlaces directos a los vendedores llegarán con los comercios asociados.",
-        ok: "OK",
-        historyTitle: "Historial de precios",
-        currentPrice: "Actual",
-        lowest: "Mínimo",
-        highest: "Máximo",
-        average: "Medio",
-        verdictGood: "Precio históricamente interesante",
-        verdictMid: "Precio medio",
-        verdictHigh: "Precio actualmente alto",
+        exactVariant: "El modelo exacto",
+        storesTitle: "Tiendas",
+        includeUsed: "Reacondicionado y segunda mano",
+        kindBrand: "Tienda de la marca",
+        kindSpecialist: "Especialista",
+        kindGeneral: "Generalista",
+        kindRefurbished: "Reacondicionado",
+        kindUsed: "Segunda mano",
+        openStore: "Abre la búsqueda en esta tienda",
+        best: "Mejor precio",
+        lowestTotal: "Mejor precio total anotado",
+        saving: "Ahorro",
+        notedOn: "Anotado el %@",
+        notePrice: "Anotar el precio",
+        priceSeen: "Precio visto",
+        shipping: "Envío",
+        shippingFree: "envío gratis",
+        noteFooter: "El precio que has visto en esta tienda. PRIXIO no se inventa ninguno.",
+        later: "Más tarde",
+        save: "Guardar",
+        removePrice: "Eliminar este precio",
+        historyTitle: "Historial de tus anotaciones",
+        historyCount: "%d precios anotados",
         alertTitle: "Alerta de precio",
+        alertOff: "Activa la alerta para fijar el precio que esperas.",
         target: "Objetivo",
         follow: "Seguir este producto",
         reached: "Objetivo alcanzado: es el momento de comprar.",
-        notReached: "PRIXIO te avisará cuando el precio baje de tu objetivo.",
-        pricesTitle: "Evolución de precios",
-        days30: "30 días",
+        notReached: "PRIXIO compara este objetivo con los precios que anotas.",
+        realPricesNote: "PRIXIO abre la búsqueda real de cada tienda y compara los precios que anotas. No se inventa ningún precio; los precios en directo llegarán con los datos de los comercios.",
+        pricesTitle: "Mis precios",
+        emptyPrices: "Ningún precio anotado",
+        emptyPricesHint: "Busca un producto, abre una tienda y anota el precio que veas: aparecerá aquí.",
         favoritesTitle: "Favoritos",
         emptyFavorites: "Ningún producto seguido",
-        emptyFavoritesHint: "Toca el corazón de un producto para seguir su precio y crear una alerta.",
-        dealsTitle: "Chollos",
-        historicLow: "Mínimo histórico",
-        drop: "Bajada de precio",
-        noDeals: "Ningún chollo por ahora",
-        periods: ["7 d", "30 d", "90 d", "6 meses", "1 año"]
+        emptyFavoritesHint: "Toca el corazón de una búsqueda para encontrarla aquí.",
+        noPriceYet: "Sin precio anotado",
+        storesCompared: "%d tiendas",
+        settingsSearch: "Búsqueda",
+        openInApp: "Abrir las tiendas en PRIXIO",
+        askPrice: "Proponer anotar el precio al volver",
+        askPriceFooter: "Al volver de una tienda, PRIXIO te propone anotar el precio que has visto.",
+        storesFooter: "Cada tienda se abre en su propia búsqueda. PRIXIO no está afiliado a ninguna.",
+        settingsIntelligence: "Inteligencia",
+        modelsTitle: "Modelos entrenados",
+        modelsFooter: "Los modelos funcionan en tu iPhone: tus búsquedas no se envían a nadie.",
+        modelsIntro: "Tres modelos entrenados para PRIXIO leen cada búsqueda, en francés, inglés y español.",
+        tryModels: "Probar los modelos",
+        modelRayon: "Sección",
+        modelIntention: "Intención",
+        modelEtiquettes: "Etiquetas",
+        modelRayonRole: "Reconoce la sección de una búsqueda para elegir las tiendas adecuadas.",
+        modelIntentionRole: "Entiende lo que pides: lo más barato, lo mejor, una comparación, una alternativa, el momento adecuado.",
+        modelEtiquettesRole: "Lee cada palabra: marca, modelo, almacenamiento, tamaño, color, estado, presupuesto.",
+        modelExamples: "Ejemplos de entrenamiento",
+        modelClasses: "Respuestas posibles",
+        modelAccuracy: "Acierto con productos nunca vistos",
+        modelSize: "Tamaño",
+        settingsAppearance: "Apariencia",
+        bootAnimation: "Animación de inicio",
+        haptics: "Vibraciones",
+        replayBoot: "Volver a ver el inicio",
+        settingsData: "Datos",
+        erase: "Borrar mis precios y favoritos",
+        eraseConfirm: "¿Borrar todos los precios anotados, favoritos, alertas y búsquedas recientes?",
+        eraseFooter: "Todo se guarda solo en este iPhone.",
+        about: "Acerca de",
+        version: "Versión",
+        privacyDevice: "Tus búsquedas se leen en tu iPhone",
+        privacyNone: "Sin cuenta, sin rastreadores, sin publicidad",
+        website: "Sitio web de PRIXIO",
+        credits: "Créditos",
+        creditsBy: "Diseñado y desarrollado por",
+        creditsSwift: "Aplicación escrita en Swift",
+        creditsModels: "Modelos entrenados para PRIXIO",
+        creditsSite: "Sitio escrito en Rust con Paquets",
+        creditsMarks: "Las marcas y tiendas citadas pertenecen a sus propietarios; PRIXIO no está afiliado a ninguna.",
+        examples: ["iPhone 17 Pro Max 256 GB", "Encuéntrame los AirPods más baratos", "PS5 Pro vs Xbox Series X", "Mejor portátil por menos de 1000 €", "Alternativa más barata al Dyson V15"]
     )
 }

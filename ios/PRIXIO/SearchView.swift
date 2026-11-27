@@ -1,55 +1,163 @@
+import PrixioCore
 import SwiftUI
 
-/// Search any product, by name, brand, reference or category.
+/// Search anything: the request is read by the models as it is typed, the catalog
+/// suggests the exact product, and any request can be opened in the stores.
 struct SearchView: View {
+    let engine: Engine
+    @Environment(Store.self) private var store
     @State private var query = ""
-    @State private var category: Category?
+    @State private var path = NavigationPath()
     private let t = Strings.current
 
-    private var results: [Product] {
-        Catalog.products.filter { product in
-            (category == nil || product.category == category)
-                && (query.isEmpty || product.matches(query))
-        }
+    private var trimmed: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
-                if query.isEmpty && category == nil {
-                    Section { Hero() }
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                }
-                Section {
-                    CategoryBar(selection: $category)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                }
-                Section {
-                    if results.isEmpty {
-                        ContentUnavailableView(
-                            t.noResults,
-                            systemImage: "magnifyingglass",
-                            description: Text(verbatim: t.noResultsHint)
-                        )
-                    } else {
-                        ForEach(results) { product in
-                            NavigationLink(value: product) { ProductRow(product: product) }
-                        }
-                    }
-                } header: {
-                    Text(verbatim: query.isEmpty && category == nil ? t.bestOffers : t.results)
-                } footer: {
-                    DemoNote().padding(.top, 8)
+                if trimmed.isEmpty {
+                    home
+                } else {
+                    typing
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("PRIXIO")
-            .searchable(text: $query, prompt: Text(verbatim: t.searchPrompt))
-            .navigationDestination(for: Product.self) { ProductView(product: $0) }
-            .animation(.snappy, value: category)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(verbatim: t.searchPrompt))
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) { open(trimmed) }
+            .navigationDestination(for: Query.self) { ResultView(engine: engine, query: $0) }
+            .navigationDestination(for: Department.self) { DepartmentView(engine: engine, department: $0) }
+            .animation(.snappy, value: trimmed.isEmpty)
+        }
+    }
+
+    private func open(_ text: String) {
+        guard !text.isEmpty else { return }
+        store.remember(text)
+        path.append(Query(text: text))
+    }
+
+    // MARK: - While typing
+
+    @ViewBuilder private var typing: some View {
+        let understanding = engine.understand(trimmed)
+        let products = engine.suggestions(tokens: understanding.productTokens.isEmpty ? understanding.tokens : understanding.productTokens)
+        let stores = engine.merchants(for: understanding, product: products.first.flatMap { _ in engine.exactProduct(for: understanding) }, includeUsed: false)
+        Section {
+            UnderstandingChips(engine: engine, understanding: understanding)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        } header: {
+            Label(t.understood, systemImage: "brain")
+        }
+        Section {
+            Button {
+                open(trimmed)
+            } label: {
+                HStack(spacing: 14) {
+                    SymbolTile(symbol: "magnifyingglass")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: "« \(understanding.searchText) »")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(verbatim: String(format: t.searchInStores, stores.count))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
+        }
+        if !products.isEmpty {
+            Section {
+                ForEach(products) { product in
+                    NavigationLink(value: Query(text: product.fullName, productID: product.id)) {
+                        ProductRow(engine: engine, product: product)
+                    }
+                }
+            } header: {
+                Text(verbatim: t.catalogMatches)
+            }
+        }
+    }
+
+    // MARK: - Before typing
+
+    @ViewBuilder private var home: some View {
+        Section {
+            Hero()
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+
+        Section {
+            ForEach(t.examples, id: \.self) { example in
+                Button {
+                    query = example
+                } label: {
+                    Label {
+                        Text(verbatim: example).foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "sparkles").foregroundStyle(Theme.amber)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        } header: {
+            Text(verbatim: t.tryAsking)
+        }
+
+        if !store.recents.isEmpty {
+            Section {
+                ForEach(store.recents, id: \.self) { recent in
+                    NavigationLink(value: Query(text: recent)) {
+                        Label(recent, systemImage: "clock.arrow.circlepath").font(.subheadline)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(verbatim: t.recents)
+                    Spacer()
+                    Button(t.clear) { withAnimation { store.clearRecents() } }
+                        .font(.caption)
+                        .textCase(nil)
+                }
+            }
+        }
+
+        Section {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                ForEach(Department.all) { department in
+                    NavigationLink(value: department) {
+                        VStack(spacing: 8) {
+                            Image(systemName: department.symbol)
+                                .font(.title2)
+                                .foregroundStyle(Theme.accent)
+                                .frame(height: 30)
+                            Text(verbatim: department.name)
+                                .font(.caption.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2, reservesSpace: true)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 6)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
+        } header: {
+            Text(verbatim: t.departments)
         }
     }
 }
@@ -61,7 +169,7 @@ private struct Hero: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: t.tagline)
-                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
                 .foregroundStyle(
                     LinearGradient(colors: [.white, Theme.accent, Theme.mint], startPoint: .leading, endPoint: .trailing)
                 )
@@ -75,35 +183,20 @@ private struct Hero: View {
     }
 }
 
-private struct CategoryBar: View {
-    @Binding var selection: Category?
-    private let t = Strings.current
+/// The products of the catalog in a department.
+struct DepartmentView: View {
+    let engine: Engine
+    let department: Department
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(t.all, symbol: "square.grid.2x2", selected: selection == nil) { selection = nil }
-                ForEach(Category.allCases) { category in
-                    chip(category.name.text, symbol: category.symbol, selected: selection == category) {
-                        selection = selection == category ? nil : category
-                    }
-                }
+        List(engine.products(in: department.id)) { product in
+            NavigationLink(value: Query(text: product.fullName, productID: product.id)) {
+                ProductRow(engine: engine, product: product)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
         }
-    }
-
-    private func chip(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(selected ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.card), in: Capsule())
-                .overlay(Capsule().stroke(selected ? Color.clear : Theme.line))
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: selected)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .navigationTitle(department.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

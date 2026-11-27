@@ -1,35 +1,53 @@
+import PrixioCore
 import SwiftUI
 
 @main
 struct PRIXIOApp: App {
-    @State private var model = AppModel()
+    @State private var store = Store()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(model)
+                .environment(store)
                 .tint(Theme.accent)
                 .preferredColorScheme(.dark)
         }
     }
 }
 
-/// The four tabs of the app: search, prices, favorites, deals.
+/// The boot screen, then the four tabs of the app.
 struct RootView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(Store.self) private var store
+    @State private var engine: Engine?
+    @State private var booting = true
     private let t = Strings.current
 
     var body: some View {
-        TabView {
-            SearchView()
-                .tabItem { Label(t.tabSearch, systemImage: "magnifyingglass") }
-            PricesView()
-                .tabItem { Label(t.tabPrices, systemImage: "chart.xyaxis.line") }
-            FavoritesView()
-                .tabItem { Label(t.tabFavorites, systemImage: "heart") }
-                .badge(model.favorites.count)
-            DealsView()
-                .tabItem { Label(t.tabDeals, systemImage: "bolt") }
+        ZStack {
+            if let engine {
+                TabView {
+                    SearchView(engine: engine)
+                        .tabItem { Label(t.tabSearch, systemImage: "magnifyingglass") }
+                    PricesView(engine: engine)
+                        .tabItem { Label(t.tabPrices, systemImage: "chart.xyaxis.line") }
+                    FavoritesView(engine: engine)
+                        .tabItem { Label(t.tabFavorites, systemImage: "heart") }
+                        .badge(store.favorites.count)
+                    SettingsView(engine: engine)
+                        .tabItem { Label(t.tabSettings, systemImage: "gearshape") }
+                }
+            }
+            if booting || store.replayBoot {
+                BootView(loaded: engine) { loaded in
+                    engine = loaded
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        booting = false
+                        store.replayBoot = false
+                    }
+                }
+                .transition(.opacity)
+                .zIndex(1)
+            }
         }
     }
 }
@@ -64,10 +82,40 @@ extension View {
                     .stroke(highlight.map { $0.opacity(0.5) } ?? Theme.line)
             )
     }
+
+    /// A tap felt in the hand when `trigger` changes, unless vibrations are turned off.
+    func haptic<T: Equatable>(_ trigger: T, _ feedback: SensoryFeedback = .selection) -> some View {
+        modifier(Haptic(trigger: trigger, feedback: feedback))
+    }
+}
+
+private struct Haptic<T: Equatable>: ViewModifier {
+    let trigger: T
+    let feedback: SensoryFeedback
+    @AppStorage(Prefs.haptics) private var enabled = true
+
+    func body(content: Content) -> some View {
+        content.sensoryFeedback(trigger: trigger) { _, _ in enabled ? feedback : nil }
+    }
+}
+
+/// The names of the settings kept on the phone.
+enum Prefs {
+    static let haptics = "haptics"
+    static let bootAnimation = "bootAnimation"
+    static let openInApp = "openInApp"
+    static let includeUsed = "includeUsed"
+    static let askPrice = "askPrice"
+    static let hiddenMerchants = "hiddenMerchants"
+
+    /// The stores turned off, from their saved list ("ebay,auchan").
+    static func hidden(_ saved: String) -> Set<String> {
+        Set(saved.split(separator: ",").map(String.init))
+    }
 }
 
 extension Int {
-    /// Cents as euros, the way the device's language writes them.
+    /// Cents as euros, the way the phone's language writes them.
     var euros: String {
         (Double(self) / 100).formatted(.currency(code: "EUR"))
     }

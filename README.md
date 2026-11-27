@@ -103,6 +103,31 @@ Pour un déploiement automatique à chaque fusion dans `master` : sur github.com
 `HEROKU_API_KEY`, valeur : la clé de Heroku (**Account settings → API Key → Reveal**).
 [`heroku.yml`](.github/workflows/heroku.yml) fait le reste.
 
+## L'application iOS
+
+L'application (Swift, SwiftUI) est dans [`ios/`](ios) et part sur TestFlight depuis GitHub,
+sans Mac : [`testflight.yml`](.github/workflows/testflight.yml).
+
+| Dossier | Contenu |
+|---|---|
+| `ios/PRIXIO/` | l'interface : démarrage, recherche, boutiques, prix notés, favoris, réglages et crédits |
+| `ios/Core/` | ce que l'app sait sans écran : les modèles entraînés, le catalogue, la recherche, les boutiques (`swift test --package-path ios/Core`) |
+| `ios/Training/` | les données d'entraînement et le script qui entraîne les modèles |
+
+Trois modèles tournent sur l'iPhone, sans réseau : **Rayon** (le rayon d'une recherche),
+**Intention** (le moins cher, le meilleur, une comparaison, une alternative, le bon moment) et
+**Étiquettes** (marque, modèle, stockage, taille, couleur, état, budget, mot par mot). Ils sont
+entraînés en français, anglais et espagnol :
+
+```sh
+pip install numpy scipy
+python3 ios/Training/train.py   # réécrit ios/Core/Sources/PrixioCore/Resources
+python3 ios/Tools/strings.py    # réécrit ios/PRIXIO/Strings.swift
+```
+
+L'app ouvre la vraie recherche de chaque boutique et compare les prix que la personne y note :
+aucun prix n'est inventé.
+
 ## Mentions
 
 © 2026 Maxime Nathan Lestage. Tous droits réservés. Les prix, vendeurs et notifications
