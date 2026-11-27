@@ -1,1 +1,107 @@
+<div align="center">
+
+<img src="https://prixio-99b2e6292fa0.herokuapp.com/icons/icon-192.png" width="96" height="96" alt="PRIXIO"/>
+
 # PRIXIO
+
+**Le meilleur prix, partout.** · Ne paye plus jamais trop cher.
+
+Le site de présentation de PRIXIO, le comparateur de prix intelligent pour iPhone.
+
+[Site (Heroku)](https://prixio-99b2e6292fa0.herokuapp.com/) · [Site (GitHub Pages)](https://maxlestage.github.io/PRIXIO/) · Français · English · Español
+
+</div>
+
+---
+
+PRIXIO est une application iOS (écrite en Swift) qui compare les prix d'un maximum de
+boutiques, calcule le prix total livraison incluse et ouvre directement la meilleure offre.
+Ce dépôt contient son **site de présentation**, écrit **entièrement en Rust** avec
+[Paquets](https://github.com/maxlestage/Paquets).
+
+## Ce que fait le site
+
+| | |
+|---|---|
+| **100 % Rust** | Les pages, la feuille de styles, les icônes SVG, les images PNG (icônes de l'application, image de partage) et les animations sont écrites en Rust. Aucun fichier HTML, CSS ou JavaScript dans le dépôt. |
+| **Mobile first** | Conçu d'abord pour le téléphone, de 320 px au grand écran, sans aucun défilement horizontal. |
+| **Animé, en 2D** | Apparitions au défilement, téléphone animé, constellation de prix sur un canvas 2D, compteurs, défilés, cartes inclinées… Les animations s'arrêtent hors de l'écran et respectent « réduire les animations ». |
+| **Interactif** | Cinq îlots WebAssembly : prix total, historique des prix, alerte de prix, comparateur de panier, assistant d'achat. |
+| **Trois langues** | Français, anglais et espagnol : `/fr/`, `/en/`, `/es/`, choisis d'après le navigateur. |
+| **Installable (PWA)** | Manifeste par langue, service worker, lecture hors ligne. |
+| **Sobre** | Aucun cookie, aucun traceur, aucune ressource externe. Content-Security-Policy stricte. |
+
+## Lancer le site
+
+```sh
+# 1. Le bundle du navigateur (îlots et animations) → pkg/
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo build --lib --target wasm32-unknown-unknown --profile wasm-release
+wasm-bindgen --target web --no-typescript --out-dir pkg \
+  target/wasm32-unknown-unknown/wasm-release/prixio.wasm
+
+# 2. Le serveur, sur http://localhost:3000 (PORT sur Heroku)
+cargo run --release
+```
+
+Sans `pkg/`, le site fonctionne quand même, sans les îlots ni les animations au défilement.
+
+Variables d'environnement : `PORT`, `SITE_URL` (adresse publique pour les URL canoniques ;
+déduite de chaque requête sinon) et `BASE_PATH` (site publié dans un sous-dossier).
+
+## Structure
+
+| Dossier | Contenu |
+|---|---|
+| `src/i18n/` | les textes dans les trois langues (une traduction manquante ne compile pas) |
+| `src/server/` | le serveur Paquets, les pages, les images dessinées par le programme, l'export statique |
+| `src/style/` | la feuille de styles et toutes les animations CSS |
+| `src/islands.rs` | les îlots interactifs, rendus par le serveur puis animés dans le navigateur |
+| `src/client/` | le bundle WebAssembly : apparitions, compteurs, canvas 2D, menu, installation |
+| `tests/` | chaque page dans chaque langue, les redirections, la PWA, l'export statique |
+
+## Vérifications
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings
+cargo test
+```
+
+## Déployer (depuis un téléphone)
+
+Chaque push est testé par la [CI](.github/workflows/ci.yml) ; une branche verte est
+**fusionnée automatiquement dans `master`** (sauf les branches `wip/...`), puis le site est déployé.
+
+### GitHub Pages
+
+1. Sur github.com : **Settings → Pages → Build and deployment → Source : GitHub Actions**.
+2. **Actions → Deploy to GitHub Pages → Run workflow**.
+
+[`pages.yml`](.github/workflows/pages.yml) exporte ensuite le site en fichiers statiques à
+chaque fusion dans `master` : <https://maxlestage.github.io/PRIXIO/>.
+
+```sh
+# Le même export, à la main
+BASE_PATH=/PRIXIO SITE_URL=https://maxlestage.github.io/PRIXIO cargo run --release -- export dist
+```
+
+### Heroku (buildpack emk/rust)
+
+L'application [`prixio`](https://prixio-99b2e6292fa0.herokuapp.com/) tourne sur la pile
+heroku-26 avec le buildpack [emk/rust](https://elements.heroku.com/buildpacks/emk/heroku-buildpack-rust) :
+[`RustConfig`](RustConfig) compile le serveur et le bundle WebAssembly, le
+[`Procfile`](Procfile) démarre le serveur.
+
+Pour un déploiement automatique à chaque fusion dans `master` : sur github.com,
+**Settings → Secrets and variables → Actions → New repository secret**, nom
+`HEROKU_API_KEY`, valeur : la clé de Heroku (**Account settings → API Key → Reveal**).
+[`heroku.yml`](.github/workflows/heroku.yml) fait le reste.
+
+## Mentions
+
+© 2026 Maxime Nathan Lestage. Tous droits réservés. Les prix, vendeurs et notifications
+présentés sur le site sont des illustrations fictives. iPhone, iOS et App Store sont des
+marques d'Apple Inc. ; PlayStation est une marque de Sony Interactive Entertainment Inc.

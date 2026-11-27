@@ -1,0 +1,11 @@
+{
+  "name": "PRIXIO",
+  "description": "The presentation website of PRIXIO, the smart price comparison app for iPhone. Written in Rust with Paquets.",
+  "repository": "https://github.com/maxlestage/PRIXIO",
+  "website": "https://prixio-99b2e6292fa0.herokuapp.com/",
+  "logo": "https://prixio-99b2e6292fa0.herokuapp.com/icons/icon-512.png",
+  "keywords": ["rust", "paquets", "webassembly", "pwa", "price-comparison"],
+  "stack": "heroku-26",
+  "buildpacks": [{ "url": "emk/rust" }],
+  "success_url": "/"
+}

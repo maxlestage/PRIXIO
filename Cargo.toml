@@ -1,0 +1,65 @@
+[package]
+name = "prixio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+description = "The presentation website of PRIXIO, the smart price comparison app for iPhone. Written in Rust with Paquets."
+authors = ["Maxime Nathan Lestage"]
+repository = "https://github.com/maxlestage/PRIXIO"
+default-run = "prixio"
+
+# One crate, two targets: the server (src/main.rs) and, compiled to WebAssembly,
+# the browser bundle (islands and animations) of src/lib.rs.
+[lib]
+name = "prixio"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "prixio"
+path = "src/main.rs"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false, features = ["compress"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+png = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+paquets = { git = "https://github.com/maxlestage/Paquets", default-features = false, features = ["client"] }
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "AddEventListenerOptions",
+  "CanvasRenderingContext2d",
+  "CssStyleDeclaration",
+  "Document",
+  "DomRect",
+  "DomTokenList",
+  "Element",
+  "Event",
+  "EventTarget",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "IntersectionObserver",
+  "IntersectionObserverEntry",
+  "IntersectionObserverInit",
+  "MediaQueryList",
+  "MouseEvent",
+  "NodeList",
+  "PointerEvent",
+  "Window",
+] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# The browser bundle: as small as possible.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = false
