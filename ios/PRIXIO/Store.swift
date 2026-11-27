@@ -27,7 +27,13 @@ struct PriceNote: Codable, Hashable, Identifiable {
     let cents: Int
     let shippingCents: Int
     let date: Date
+    /// The product page the price was read on, to read it again later.
+    var pageURL: URL?
+    /// The last time that page still said this price.
+    var checked: Date?
 
+    /// When the price was last seen to be true.
+    var seen: Date { checked ?? date }
     var total: Int { cents + shippingCents }
     var euros: Double { Double(total) / 100 }
 }
@@ -115,12 +121,36 @@ final class Store {
         latest(for: key).first
     }
 
-    func note(_ search: SavedSearch, merchant: Merchant, cents: Int, shippingCents: Int) {
+    func note(_ search: SavedSearch, merchant: Merchant, cents: Int, shippingCents: Int, pageURL: URL? = nil) {
         saved.searches[search.key] = search
         saved.notes.append(PriceNote(
             key: search.key, merchantID: merchant.id, cents: cents,
-            shippingCents: shippingCents, date: .now
+            shippingCents: shippingCents, date: .now, pageURL: pageURL
         ))
+    }
+
+    /// The last price of each store that was read on a product page, least recently
+    /// seen first: for one search, or for all of them.
+    func pages(for key: String? = nil) -> [PriceNote] {
+        var last: [String: PriceNote] = [:]
+        for note in saved.notes.sorted(by: { $0.date < $1.date }) where key == nil || note.key == key {
+            last["\(note.key)|\(note.merchantID)"] = note
+        }
+        return last.values.filter { $0.pageURL != nil }.sorted { ($0.seen, $0.id.uuidString) < ($1.seen, $1.id.uuidString) }
+    }
+
+    /// The page of `note` was read again: the same price is still true today, another
+    /// one is a new price in the history.
+    func refreshed(_ note: PriceNote, cents: Int) {
+        if cents == note.cents {
+            guard let index = saved.notes.firstIndex(where: { $0.id == note.id }) else { return }
+            saved.notes[index].checked = .now
+        } else {
+            saved.notes.append(PriceNote(
+                key: note.key, merchantID: note.merchantID, cents: cents,
+                shippingCents: note.shippingCents, date: .now, pageURL: note.pageURL
+            ))
+        }
     }
 
     func removeNotes(for key: String, merchantID: String) {
@@ -131,7 +161,7 @@ final class Store {
     var priced: [SavedSearch] {
         var last: [String: Date] = [:]
         for note in saved.notes {
-            last[note.key] = max(last[note.key] ?? .distantPast, note.date)
+            last[note.key] = max(last[note.key] ?? .distantPast, note.seen)
         }
         return last.sorted { $0.value > $1.value }.compactMap { saved.searches[$0.key] }
     }

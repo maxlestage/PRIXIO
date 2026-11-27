@@ -9,7 +9,9 @@ struct ResultView: View {
     let query: Query
 
     @Environment(Store.self) private var store
+    @Environment(PriceRefresher.self) private var refresher
     @Environment(\.openURL) private var openURL
+    @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
     @AppStorage(Prefs.includeUsed) private var includeUsed = false
     @AppStorage(Prefs.openInApp) private var openInApp = true
     @AppStorage(Prefs.askPrice) private var askPrice = true
@@ -109,6 +111,12 @@ struct ResultView: View {
             .animation(.snappy, value: key)
         }
         .background(Theme.background)
+        // The prices noted more than an hour ago are read again on their page.
+        .task(id: key) {
+            guard autoRefresh else { return }
+            let hourAgo = Date.now.addingTimeInterval(-3600)
+            await refresher.refresh(store.pages(for: key).filter { $0.seen < hourAgo }, into: store)
+        }
         .navigationTitle(product?.brand ?? t.results)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -131,8 +139,8 @@ struct ResultView: View {
             visited = nil
             notedInStore = false
         }) { visit in
-            StoreBrowser(merchant: visit.merchant, url: visit.url) { cents in
-                store.note(search, merchant: visit.merchant, cents: cents, shippingCents: 0)
+            StoreBrowser(merchant: visit.merchant, url: visit.url) { cents, page in
+                store.note(search, merchant: visit.merchant, cents: cents, shippingCents: 0, pageURL: page)
                 notedInStore = true
             }
         }
@@ -278,7 +286,10 @@ struct ResultView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mint)
             }
-            Text(verbatim: String(format: t.notedOn, best.date.formatted(date: .abbreviated, time: .shortened)))
+            Text(verbatim: String(
+                format: best.checked == nil ? t.notedOn : t.checkedOn,
+                best.seen.formatted(date: .abbreviated, time: .shortened)
+            ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -300,6 +311,7 @@ struct ResultView: View {
             Toggle(t.includeUsed, isOn: $includeUsed)
                 .font(.subheadline)
                 .tint(Theme.accent)
+            refreshButton
             VStack(spacing: 8) {
                 ForEach(Array(merchants.enumerated()), id: \.element.id) { rank, merchant in
                     let note = latest.first { $0.merchantID == merchant.id }
@@ -322,6 +334,27 @@ struct ResultView: View {
             }
         }
         .haptic(includeUsed)
+    }
+
+    /// Reads again the product pages the prices were noted on.
+    @ViewBuilder private var refreshButton: some View {
+        let pages = store.pages(for: key)
+        if !pages.isEmpty {
+            Button {
+                Task { await refresher.refresh(pages, into: store) }
+            } label: {
+                if refresher.running {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(verbatim: String(format: t.refreshing, min(refresher.done + 1, refresher.total), refresher.total))
+                    }
+                } else {
+                    Label(t.refresh, systemImage: "arrow.clockwise")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .disabled(refresher.running)
+        }
     }
 
     @ViewBuilder private var history: some View {
@@ -469,6 +502,10 @@ private struct MerchantRow: View {
                         Text(verbatim: note.shippingCents == 0 ? t.shippingFree : "\(note.cents.euros) + \(note.shippingCents.euros)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        // When the price was last seen to be true: old ones stand out.
+                        Text(verbatim: note.seen.formatted(.relative(presentation: .named)))
+                            .font(.caption2)
+                            .foregroundStyle(note.seen < Date.now.addingTimeInterval(-7 * 86400) ? Theme.amber : Color.secondary)
                     }
                 } else {
                     Label(t.notePrice, systemImage: "plus.circle.fill")

@@ -4,11 +4,13 @@ import SwiftUI
 @main
 struct PRIXIOApp: App {
     @State private var store = Store()
+    @State private var refresher = PriceRefresher()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
+                .environment(refresher)
                 .tint(Theme.accent)
                 .preferredColorScheme(.dark)
         }
@@ -108,6 +110,26 @@ enum Prefs {
     static let askPrice = "askPrice"
     static let hiddenMerchants = "hiddenMerchants"
     static let openPrices = "openPrices"
+    /// How old a price seen in a store may be, in days: 0 for any age.
+    static let maxAge = "maxAge"
+    static let autoRefresh = "autoRefresh"
+
+    static let ages = [30, 90, 365, 0]
+
+    static var maxAgeDays: Int {
+        UserDefaults.standard.object(forKey: maxAge) as? Int ?? 90
+    }
+
+    /// "3 mois", or "Tous".
+    static func ageLabel(_ days: Int) -> String {
+        let t = Strings.current
+        switch days {
+        case 30: return t.age30
+        case 90: return t.age90
+        case 365: return t.age365
+        default: return t.ageAll
+        }
+    }
 
     /// The stores turned off, from their saved list ("ebay,auchan").
     static func hidden(_ saved: String) -> Set<String> {

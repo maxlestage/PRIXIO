@@ -138,8 +138,30 @@ public struct OpenSummary: Sendable {
     public let lowest: Int
     public let highest: Int
     public let average: Int
+    /// The day of the most recent price: "2026-11-04".
+    public let newest: String
 
     public var best: OpenPrice? { latest.first }
+
+    /// The last price of each store, most recent first.
+    public var recentFirst: [OpenPrice] {
+        latest.sorted { ($1.date, $0.cents, $0.id) < ($0.date, $1.cents, $1.id) }
+    }
+
+    /// The same prices, without those seen before `day` ("2026-08-29"). `nil` when none
+    /// is that recent.
+    public func since(_ day: String) -> OpenSummary? {
+        OpenSummary(prices: history.filter { $0.date >= day })
+    }
+
+    /// The day `days` days before `now`, as Open Prices writes days.
+    public static func day(_ days: Int, before now: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        let date = calendar.date(byAdding: .day, value: -days, to: now) ?? now
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
 
     /// "2026-11-04" → "2025-11-04".
     static func yearBefore(_ date: String) -> String {
@@ -161,6 +183,7 @@ public struct OpenSummary: Sendable {
         }
         latest = last.values.sorted { ($0.cents, $1.date, $0.id) < ($1.cents, $0.date, $1.id) }
         history = euros.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        self.newest = newest
         let cents = latest.map(\.cents)
         lowest = cents.min() ?? 0
         highest = cents.max() ?? 0
@@ -172,7 +195,7 @@ public struct OpenSummary: Sendable {
 /// identifier.
 public struct OpenPrices: Sendable {
     public static let site = "https://prices.openfoodfacts.org"
-    private static let agent = "PRIXIO/1.3 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
+    private static let agent = "PRIXIO/1.4 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
 
     public init() {}
 
@@ -385,7 +408,8 @@ public struct OpenPrices: Sendable {
                 if let offer { offers.append(offer) }
             }
         }
-        return offers.sorted { ($0.summary.lowest, $0.id) < ($1.summary.lowest, $1.id) }
+        // The most recently seen first.
+        return offers.sorted { ($1.summary.newest, $0.id) < ($0.summary.newest, $1.id) }
     }
 
     /// The name of a record, with its brand when the name does not have it.

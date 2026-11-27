@@ -24,8 +24,8 @@ struct PagePrice: Equatable {
 struct StoreBrowser: View {
     let merchant: Merchant
     let url: URL
-    /// Called with the price, in cents, when the person notes it.
-    let note: (Int) -> Void
+    /// Called with the price, in cents, and the page it is on, when the person notes it.
+    let note: (Int, URL?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var page = Page()
@@ -83,7 +83,7 @@ struct StoreBrowser: View {
                     }
                     Spacer(minLength: 8)
                     Button {
-                        note(found.cents)
+                        note(found.cents, page.webView.url)
                         withAnimation(.spring) { noted = found.cents }
                     } label: {
                         Label(noted == found.cents ? t.pageNoted : t.notePrice, systemImage: noted == found.cents ? "checkmark" : "plus")
@@ -146,6 +146,58 @@ struct StoreBrowser: View {
             }
             price = PagePrice(json: answer)
         }
+    }
+}
+
+/// Brings the noted prices up to date: reads again the product page each one was noted
+/// on, one page at a time. Only those pages, which the person opened: no other page of
+/// a store is read.
+@MainActor
+@Observable
+final class PriceRefresher {
+    private(set) var running = false
+    private(set) var done = 0
+    private(set) var total = 0
+
+    func refresh(_ notes: [PriceNote], into store: Store) async {
+        let pages = notes.filter { $0.pageURL != nil }
+        guard !running, !pages.isEmpty else { return }
+        running = true
+        done = 0
+        total = pages.count
+        // The size of a phone, for the page a phone gets.
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        for note in pages {
+            guard !Task.isCancelled, let url = note.pageURL else { break }
+            if let cents = await read(url, in: view) {
+                withAnimation(.spring(duration: 0.5)) { store.refreshed(note, cents: cents) }
+            }
+            done += 1
+        }
+        view.stopLoading()
+        running = false
+    }
+
+    /// The price the page declares, once loaded; nothing when the store answers with
+    /// another page, or when the page says no price within twenty seconds.
+    private func read(_ url: URL, in view: WKWebView) async -> Int? {
+        view.load(URLRequest(url: url))
+        var looks = 0
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return nil }
+            guard !view.isLoading else { continue }
+            guard let shown = view.url, shown.host == url.host, shown.path == url.path else { return nil }
+            let answer: String = await withCheckedContinuation { continuation in
+                view.evaluateJavaScript(PagePrice.script) { result, _ in
+                    continuation.resume(returning: result as? String ?? "{}")
+                }
+            }
+            if let price = PagePrice(json: answer) { return price.cents }
+            looks += 1
+            if looks == 5 { return nil }
+        }
+        return nil
     }
 }
 

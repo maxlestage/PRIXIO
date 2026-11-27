@@ -306,6 +306,18 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(summary.average, summary.highest)
         XCTAssertEqual(summary.history.map(\.date), summary.history.map(\.date).sorted())
         XCTAssertNil(OpenSummary(prices: []))
+        // The most recent first, and only the recent ones when asked.
+        XCTAssertEqual(summary.newest, "2026-11-04")
+        XCTAssertEqual(summary.recentFirst.first?.date, "2026-11-04")
+        XCTAssertEqual(summary.recentFirst.map(\.date), summary.recentFirst.map(\.date).sorted(by: >))
+        let autumn = try XCTUnwrap(summary.since("2026-09-01"))
+        XCTAssertTrue(autumn.history.allSatisfy { $0.date >= "2026-09-01" })
+        XCTAssertLessThan(autumn.latest.count, summary.latest.count)
+        XCTAssertEqual(autumn.newest, "2026-11-04")
+        XCTAssertNil(summary.since("2027-01-01"), "nothing that recent")
+        let day = try XCTUnwrap(first.day)
+        XCTAssertEqual(OpenSummary.day(0, before: day), "2026-11-04")
+        XCTAssertEqual(OpenSummary.day(90, before: day), "2026-08-06")
         // Prices older than a year before the newest one are history, not offers.
         XCTAssertEqual(OpenSummary.yearBefore("2026-11-04"), "2025-11-04")
         XCTAssertTrue(summary.latest.allSatisfy { $0.date >= "2025-11-04" })

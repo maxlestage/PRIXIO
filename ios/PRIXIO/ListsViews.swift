@@ -18,7 +18,7 @@ private struct SavedRow: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                 if let best, let merchant = Merchants.merchant(best.merchantID) {
-                    Text(verbatim: "\(merchant.name) · \(best.date.formatted(.relative(presentation: .named)))")
+                    Text(verbatim: "\(merchant.name) · \(best.seen.formatted(.relative(presentation: .named)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -59,6 +59,7 @@ private struct SavedRow: View {
 struct PricesView: View {
     let engine: Engine
     @Environment(Store.self) private var store
+    @Environment(PriceRefresher.self) private var refresher
     private let t = Strings.current
 
     var body: some View {
@@ -81,9 +82,23 @@ struct PricesView: View {
                         }
                     }
                     .scrollContentBackground(.hidden)
+                    .refreshable { await refresher.refresh(store.pages(), into: store) }
                 }
             }
             .background(Theme.background)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if refresher.running {
+                        ProgressView()
+                    } else if !store.pages().isEmpty {
+                        Button {
+                            Task { await refresher.refresh(store.pages(), into: store) }
+                        } label: {
+                            Label(t.refresh, systemImage: "arrow.clockwise")
+                        }
+                    }
+                }
+            }
             .navigationTitle(t.pricesTitle)
             .navigationDestination(for: Query.self) { ResultView(engine: engine, query: $0) }
         }

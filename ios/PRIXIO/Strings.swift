@@ -123,6 +123,22 @@ struct Strings {
     let openRange: String
     let openDiscount: String
     let openOld: String
+    let openNoRecent: String
+    let openFreshHint: String
+    let openShowOld: String
+    let openHideOld: String
+    let openSortRecent: String
+    let openSortCheapest: String
+    let maxAgeTitle: String
+    let age30: String
+    let age90: String
+    let age365: String
+    let ageAll: String
+    let refresh: String
+    let refreshing: String
+    let autoRefresh: String
+    let autoRefreshFooter: String
+    let checkedOn: String
     let openHistory: String
     let openAttribution: String
     let openContribute: String
@@ -287,7 +303,23 @@ struct Strings {
         relUnspecified: "Variante non précisée",
         openRange: "De %@ à %@",
         openDiscount: "Promo",
-        openOld: "Ce relevé a plus de trois mois : le prix a pu changer.",
+        openOld: "Ce relevé est ancien : le prix a pu changer.",
+        openNoRecent: "Aucun relevé de moins de %@. Dernier relevé : %@.",
+        openFreshHint: "Pour le prix du jour, ouvrez une boutique ci-dessous : PRIXIO le lit sur la fiche du produit.",
+        openShowOld: "Voir les anciens relevés",
+        openHideOld: "Masquer les anciens relevés",
+        openSortRecent: "Plus récents",
+        openSortCheapest: "Moins chers",
+        maxAgeTitle: "Relevés de moins de",
+        age30: "1 mois",
+        age90: "3 mois",
+        age365: "1 an",
+        ageAll: "Tous",
+        refresh: "Actualiser",
+        refreshing: "Actualisation %d/%d…",
+        autoRefresh: "Actualiser mes prix notés",
+        autoRefreshFooter: "Pour garder vos prix à jour, PRIXIO relit la fiche du produit dont vous avez noté le prix, et seulement celle-là.",
+        checkedOn: "Vérifié le %@",
         openHistory: "Historique des relevés",
         openAttribution: "Prix relevés en magasin et partagés par la communauté Open Prices (Open Food Facts), sous licence ODbL. Chacun porte son magasin et sa date.",
         openContribute: "Ajouter un prix sur Open Prices",
@@ -445,7 +477,23 @@ struct Strings {
         relUnspecified: "Variant not stated",
         openRange: "From %@ to %@",
         openDiscount: "Deal",
-        openOld: "This price is more than three months old: it may have changed.",
+        openOld: "This price is old: it may have changed.",
+        openNoRecent: "No price seen in the last %@. Latest one: %@.",
+        openFreshHint: "For today's price, open a store below: PRIXIO reads it on the product page.",
+        openShowOld: "Show older prices",
+        openHideOld: "Hide older prices",
+        openSortRecent: "Most recent",
+        openSortCheapest: "Cheapest",
+        maxAgeTitle: "Prices seen in the last",
+        age30: "month",
+        age90: "3 months",
+        age365: "year",
+        ageAll: "All",
+        refresh: "Refresh",
+        refreshing: "Refreshing %d/%d…",
+        autoRefresh: "Refresh my noted prices",
+        autoRefreshFooter: "To keep your prices up to date, PRIXIO reads again the product page whose price you noted, and only that one.",
+        checkedOn: "Checked on %@",
         openHistory: "History of prices seen",
         openAttribution: "Prices seen in stores and shared by the Open Prices community (Open Food Facts), under the ODbL licence. Each one carries its store and its date.",
         openContribute: "Add a price on Open Prices",
@@ -603,7 +651,23 @@ struct Strings {
         relUnspecified: "Variante sin precisar",
         openRange: "De %@ a %@",
         openDiscount: "Oferta",
-        openOld: "Este precio tiene más de tres meses: puede haber cambiado.",
+        openOld: "Este precio es antiguo: puede haber cambiado.",
+        openNoRecent: "Ningún precio visto en menos de %@. El último: %@.",
+        openFreshHint: "Para el precio de hoy, abre una tienda abajo: PRIXIO lo lee en la ficha del producto.",
+        openShowOld: "Ver los precios antiguos",
+        openHideOld: "Ocultar los precios antiguos",
+        openSortRecent: "Más recientes",
+        openSortCheapest: "Más baratos",
+        maxAgeTitle: "Precios de menos de",
+        age30: "1 mes",
+        age90: "3 meses",
+        age365: "1 año",
+        ageAll: "Todos",
+        refresh: "Actualizar",
+        refreshing: "Actualizando %d/%d…",
+        autoRefresh: "Actualizar mis precios anotados",
+        autoRefreshFooter: "Para mantener tus precios al día, PRIXIO vuelve a leer la ficha del producto cuyo precio anotaste, y solo esa.",
+        checkedOn: "Comprobado el %@",
         openHistory: "Historial de precios vistos",
         openAttribution: "Precios vistos en tiendas y compartidos por la comunidad Open Prices (Open Food Facts), con licencia ODbL. Cada uno lleva su tienda y su fecha.",
         openContribute: "Añadir un precio en Open Prices",

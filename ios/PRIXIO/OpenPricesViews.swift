@@ -4,14 +4,15 @@ import SwiftUI
 
 extension OpenPrice {
     /// "il y a 3 jours", then "oct. 2025" once the price is more than a month old, and
-    /// whether it is too old to count on.
+    /// whether it is older than the person wants (three months, unless set otherwise).
     var when: (text: String, old: Bool) {
         guard let day else { return (date, false) }
         let days = Calendar.current.dateComponents([.day], from: day, to: .now).day ?? 0
         let text = days <= 30
             ? day.formatted(.relative(presentation: .named))
             : day.formatted(.dateTime.month(.abbreviated).year())
-        return (text, days > 90)
+        let limit = Prefs.maxAgeDays
+        return (text, days > (limit > 0 ? limit : 90))
     }
 }
 
@@ -63,6 +64,9 @@ private struct OpenPriceRow: View {
 /// product, sorted by variant: the variant chosen first, then its other colours, then
 /// its other storages, each one said for what it is. For any other search, the records
 /// whose name has the words asked.
+///
+/// Recent prices only, the most recent first: what is older than the age chosen in the
+/// settings is said to be old, and shown only when asked.
 struct OpenPricesSection: View {
     let engine: Engine
     let understanding: Understanding
@@ -72,8 +76,65 @@ struct OpenPricesSection: View {
     let colour: String?
 
     @AppStorage(Prefs.openPrices) private var enabled = true
+    @AppStorage(Prefs.maxAge) private var maxAge = 90
     @State private var phase = Phase.loading
+    @State private var showOld = false
     private let t = Strings.current
+
+    /// A variant recorded and what is shown of its prices.
+    private struct Entry: Identifiable {
+        let offer: OpenOffer
+        let relation: Relation
+        let summary: OpenSummary
+        var id: String { offer.id }
+    }
+
+    /// The prices of a record that are recent enough, or all of them when asked.
+    private func shown(_ summary: OpenSummary) -> OpenSummary? {
+        guard maxAge > 0, !showOld else { return summary }
+        return summary.since(OpenSummary.day(maxAge))
+    }
+
+    /// The variant chosen first, then the most recently seen, then the cheapest.
+    private func entries(_ offers: [OpenOffer]) -> [Entry] {
+        let kept: [Entry] = offers.compactMap { offer in
+            guard let summary = shown(offer.summary) else { return nil }
+            return Entry(offer: offer, relation: offer.relation(toStorage: storage, colour: colour), summary: summary)
+        }
+        return kept.sorted {
+            ($1.relation, $1.summary.newest, $0.summary.lowest) < ($0.relation, $0.summary.newest, $1.summary.lowest)
+        }
+    }
+
+    /// Nothing recent: said, with the date of the last price, the way to today's price,
+    /// and the old prices one tap away.
+    private func staleCard(_ newest: OpenPrice?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text(verbatim: String(format: t.openNoRecent, Prefs.ageLabel(maxAge), newest?.when.text ?? "—"))
+            } icon: {
+                Image(systemName: "clock.badge.exclamationmark")
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.amber)
+            Text(verbatim: t.openFreshHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button(t.openShowOld) {
+                withAnimation(.snappy) { showOld = true }
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .card(highlight: Theme.amber)
+    }
+
+    /// Shows or hides the prices older than the age chosen.
+    private func oldToggle(hidden: Bool) -> some View {
+        Button(hidden ? t.openShowOld : t.openHideOld) {
+            withAnimation(.snappy) { showOld = hidden }
+        }
+        .font(.footnote.weight(.semibold))
+    }
 
     private enum Phase {
         case loading
@@ -128,21 +189,21 @@ struct OpenPricesSection: View {
     }
 
     @ViewBuilder private func offersView(_ offers: [OpenOffer]) -> some View {
-        let sorted = offers
-            .map { (offer: $0, relation: $0.relation(toStorage: storage, colour: colour)) }
-            .sorted { ($1.relation, $0.offer.summary.lowest) < ($0.relation, $1.offer.summary.lowest) }
-        let exact = sorted.filter { $0.relation == .exact }
-        if sorted.isEmpty {
+        let entries = self.entries(offers)
+        let exact = entries.filter { $0.relation == .exact }
+        if offers.isEmpty {
             Text(verbatim: t.openEmpty)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .card()
+        } else if entries.isEmpty {
+            staleCard(offers.compactMap(\.summary.history.last).max { $0.date < $1.date })
         } else {
             if let best = exact.first {
                 NavigationLink {
                     OpenProductView(product: best.offer.record, loaded: best.offer.summary)
                 } label: {
-                    headline(best.offer)
+                    headline(best)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -156,31 +217,38 @@ struct OpenPricesSection: View {
                 .foregroundStyle(Theme.amber)
                 .card(highlight: Theme.amber)
             }
-            let others = sorted.dropFirst(exact.isEmpty ? 0 : 1)
+            let others = entries.filter { $0.id != exact.first?.id }
             if !others.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: t.openSameModel)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 6)
-                    ForEach(Array(others), id: \.offer.id) { entry in
+                    ForEach(others) { entry in
                         NavigationLink {
                             OpenProductView(product: entry.offer.record, loaded: entry.offer.summary)
                         } label: {
-                            offerRow(entry.offer, entry.relation)
+                            offerRow(entry)
                         }
                         .buttonStyle(.plain)
-                        if entry.offer.id != others.last?.offer.id { Divider().overlay(Theme.line) }
+                        if entry.id != others.last?.id { Divider().overlay(Theme.line) }
                     }
                 }
                 .card()
             }
+            if showOld {
+                oldToggle(hidden: false)
+            } else if entries.count < offers.count {
+                oldToggle(hidden: true)
+            }
         }
     }
 
-    private func headline(_ offer: OpenOffer) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let best = offer.summary.best {
+    private func headline(_ entry: Entry) -> some View {
+        let offer = entry.offer
+        let summary = entry.summary
+        return VStack(alignment: .leading, spacing: 12) {
+            if let best = summary.best {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: t.openBest).font(.caption).foregroundStyle(.secondary)
@@ -189,28 +257,33 @@ struct OpenPricesSection: View {
                             .contentTransition(.numericText())
                     }
                     Spacer()
-                    Text(verbatim: best.store)
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.mint, in: Capsule())
-                        .foregroundStyle(.black)
-                        .lineLimit(1)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(verbatim: best.store)
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Theme.mint, in: Capsule())
+                            .foregroundStyle(.black)
+                            .lineLimit(1)
+                        Text(verbatim: best.when.text)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
+                    }
                 }
             }
             // The variant the price is for, as the record gives it.
             Label(variant(offer.storage, offer.colour) ?? t.relUnspecified, systemImage: "checkmark.seal.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mint)
-            ForEach(offer.summary.latest.prefix(3)) { price in
-                OpenPriceRow(price: price, best: price.id == offer.summary.best?.id)
+            ForEach(summary.recentFirst.prefix(3)) { price in
+                OpenPriceRow(price: price, best: price.id == summary.best?.id)
             }
             HStack {
-                if offer.summary.latest.count > 1 {
-                    Text(verbatim: String(format: t.openRange, offer.summary.lowest.euros, offer.summary.highest.euros))
+                if summary.latest.count > 1 {
+                    Text(verbatim: String(format: t.openRange, summary.lowest.euros, summary.highest.euros))
                 }
                 Spacer()
-                Text(verbatim: storesCount(offer.summary.latest.count))
+                Text(verbatim: storesCount(summary.latest.count))
                 Image(systemName: "chevron.right")
             }
             .font(.caption.weight(.semibold))
@@ -219,7 +292,9 @@ struct OpenPricesSection: View {
         .card(highlight: Theme.mint)
     }
 
-    private func offerRow(_ offer: OpenOffer, _ relation: Relation) -> some View {
+    private func offerRow(_ entry: Entry) -> some View {
+        let offer = entry.offer
+        let relation = entry.relation
         let tag: (text: String, color: Color)? = switch relation {
         case .exact: nil
         case .otherColour: (t.relOtherColour, Theme.amber)
@@ -239,7 +314,7 @@ struct OpenPricesSection: View {
                         .background(tag.color.opacity(0.18), in: Capsule())
                         .foregroundStyle(tag.color)
                 }
-                if let best = offer.summary.best {
+                if let best = entry.summary.best {
                     Text(verbatim: [best.store, best.city, best.when.text].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
@@ -248,7 +323,7 @@ struct OpenPricesSection: View {
                 }
             }
             Spacer(minLength: 6)
-            Text(verbatim: offer.summary.lowest.euros)
+            Text(verbatim: entry.summary.lowest.euros)
                 .font(.subheadline.weight(.bold).monospacedDigit())
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
@@ -270,12 +345,17 @@ struct OpenPricesSection: View {
                 .card()
         } else {
             if let first = matches.first, first.closeness == .exact, let summary {
-                NavigationLink {
-                    OpenProductView(product: first.product, loaded: summary)
-                } label: {
-                    exactCard(first.product, summary)
+                if let recent = shown(summary) {
+                    NavigationLink {
+                        OpenProductView(product: first.product, loaded: summary)
+                    } label: {
+                        exactCard(first.product, recent)
+                    }
+                    .buttonStyle(.plain)
+                    if showOld { oldToggle(hidden: false) }
+                } else {
+                    staleCard(summary.history.last)
                 }
-                .buttonStyle(.plain)
             }
             let others = matches.dropFirst(matches.first?.closeness == .exact && summary != nil ? 1 : 0)
             if !others.isEmpty {
@@ -310,18 +390,23 @@ struct OpenPricesSection: View {
                         }
                     }
                     Spacer()
-                    Text(verbatim: best.store)
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.mint, in: Capsule())
-                        .foregroundStyle(.black)
-                        .lineLimit(1)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(verbatim: best.store)
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Theme.mint, in: Capsule())
+                            .foregroundStyle(.black)
+                            .lineLimit(1)
+                        Text(verbatim: best.when.text)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
+                    }
                 }
             }
             Text(verbatim: found.title)
                 .font(.subheadline.weight(.semibold))
-            ForEach(summary.latest.prefix(3)) { price in
+            ForEach(summary.recentFirst.prefix(3)) { price in
                 OpenPriceRow(price: price, best: price.id == summary.best?.id)
             }
             HStack {
@@ -365,6 +450,7 @@ struct OpenPricesSection: View {
 
     private func load() async {
         phase = .loading
+        showOld = false
         let open = OpenPrices()
         let loaded: Phase
         if let product {
@@ -396,8 +482,10 @@ struct OpenProductView: View {
     /// What the page that leads here already read.
     let loaded: OpenSummary?
 
+    @AppStorage(Prefs.maxAge) private var maxAge = 90
     @State private var summary: OpenSummary?
     @State private var failed = false
+    @State private var cheapestFirst = false
     private let t = Strings.current
 
     var body: some View {
@@ -410,12 +498,22 @@ struct OpenProductView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let summary {
-                    stats(summary)
+                    // The figures are those of the recent prices, when there are some.
+                    let recent: OpenSummary? = maxAge > 0 ? summary.since(OpenSummary.day(maxAge)) : summary
+                    let counted = recent ?? summary
+                    stats(counted, old: recent == nil)
                     if summary.history.count >= 2 { chart(summary) }
                     VStack(alignment: .leading, spacing: 12) {
                         Text(verbatim: summary.latest.count == 1 ? t.openOneStore : String(format: t.openStores, summary.latest.count)).font(.title3.weight(.bold))
-                        ForEach(summary.latest) { price in
-                            OpenPriceRow(price: price, best: price.id == summary.best?.id)
+                        if summary.latest.count > 1 {
+                            Picker(t.openTitle, selection: $cheapestFirst) {
+                                Text(verbatim: t.openSortRecent).tag(false)
+                                Text(verbatim: t.openSortCheapest).tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                        ForEach(cheapestFirst ? summary.latest : summary.recentFirst) { price in
+                            OpenPriceRow(price: price, best: price.id == counted.best?.id)
                         }
                     }
                 } else if failed {
@@ -451,7 +549,7 @@ struct OpenProductView: View {
         }
     }
 
-    private func stats(_ summary: OpenSummary) -> some View {
+    private func stats(_ summary: OpenSummary, old: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let best = summary.best {
                 HStack(alignment: .firstTextBaseline) {
@@ -473,7 +571,7 @@ struct OpenProductView: View {
                             .foregroundStyle(best.when.old ? Theme.amber : Color.secondary)
                     }
                 }
-                if best.when.old {
+                if old || best.when.old {
                     Label(t.openOld, systemImage: "clock.badge.exclamationmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.amber)

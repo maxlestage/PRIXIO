@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.bootAnimation) private var bootAnimation = true
     @AppStorage(Prefs.hiddenMerchants) private var hiddenMerchants = ""
     @AppStorage(Prefs.openPrices) private var openPrices = true
+    @AppStorage(Prefs.maxAge) private var maxAge = 90
+    @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
     @State private var confirmErase = false
     private let t = Strings.current
 
@@ -29,10 +31,20 @@ struct SettingsView: View {
                     Toggle(isOn: $openPrices) {
                         Label(t.openToggle, systemImage: "checkmark.seal")
                     }
+                    Picker(selection: $maxAge) {
+                        ForEach(Prefs.ages, id: \.self) { days in
+                            Text(verbatim: Prefs.ageLabel(days)).tag(days)
+                        }
+                    } label: {
+                        Label(t.maxAgeTitle, systemImage: "clock.arrow.circlepath")
+                    }
+                    Toggle(isOn: $autoRefresh) {
+                        Label(t.autoRefresh, systemImage: "arrow.clockwise")
+                    }
                 } header: {
                     Text(verbatim: t.settingsPrices)
                 } footer: {
-                    Text(verbatim: t.openFooter)
+                    Text(verbatim: "\(t.openFooter) \(t.autoRefreshFooter)")
                 }
 
                 Section {
