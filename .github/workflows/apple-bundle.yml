@@ -1,0 +1,51 @@
+# Registers the bundle ID of the iOS app (written in Swift) in App Store
+# Connect, turns on push notifications for the price alerts, and gives the team
+# ID: everything through the App Store Connect API, so it runs from a phone.
+#
+# Secrets (Settings → Secrets and variables → Actions): ASC_ISSUER_ID,
+# ASC_KEY_ID and ASC_KEY_P8 (the content of the .p8 file). The key needs the
+# Admin or App Manager role.
+#
+# Runs when this file changes on master, and by hand: Actions → App Store
+# Connect bundle ID → Run workflow.
+
+name: App Store Connect bundle ID
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/apple-bundle.yml
+      - .github/scripts/apple_bundle.py
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: Bundle ID to register (the next ones are tried if it is taken)
+        default: com.prixio.app
+        required: true
+
+concurrency:
+  group: apple-bundle
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    name: Register the bundle ID
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet "pyjwt[crypto]"
+      - name: Bundle ID and team ID
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APP_NAME: PRIXIO
+          BUNDLE_IDS: ${{ inputs.bundle_id || 'com.prixio.app' }},com.maxlestage.prixio
+          # The team of the other apps of the account (DEVELOPMENT_TEAM): checked
+          # against the one Apple gives the bundle ID.
+          TEAM_ID_GUESS: 2FW8T4UX4L
+        run: python .github/scripts/apple_bundle.py
