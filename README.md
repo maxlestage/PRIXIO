@@ -10,6 +10,9 @@ Le site de présentation de PRIXIO, le comparateur de prix intelligent pour iPho
 
 [Site (Heroku)](https://prixio-99b2e6292fa0.herokuapp.com/) · [Site (GitHub Pages)](https://maxlestage.github.io/PRIXIO/) · Français · English · Español
 
+[![CI](https://github.com/maxlestage/PRIXIO/actions/workflows/ci.yml/badge.svg)](https://github.com/maxlestage/PRIXIO/actions/workflows/ci.yml)
+[![GitHub Pages](https://github.com/maxlestage/PRIXIO/actions/workflows/pages.yml/badge.svg)](https://github.com/maxlestage/PRIXIO/actions/workflows/pages.yml)
+
 </div>
 
 ---
