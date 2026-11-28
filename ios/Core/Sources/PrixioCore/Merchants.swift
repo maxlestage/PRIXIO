@@ -56,6 +56,23 @@ public struct Merchant: Hashable, Identifiable, Sendable {
     }
 }
 
+extension Merchant {
+    /// Whether `url` is the store's own search (a list of products), whatever is
+    /// searched there: the page of one product is never that page.
+    public func isSearch(_ url: URL) -> Bool {
+        guard let start = template.range(of: "{q}"),
+              let search = URL(string: String(template[..<start.lowerBound])),
+              let host = url.host?.lowercased(), let own = search.host?.lowercased(),
+              host == own || host.hasSuffix("." + own) || own.hasSuffix("." + host)
+        else { return false }
+        // The request is in the path ("/recherche/iphone/"): what is before it starts
+        // the address. Else it is in the query ("/s?k=iphone"): the path is that one.
+        let inPath = !template[..<start.lowerBound].contains("?")
+        let path = url.path.isEmpty ? "/" : url.path
+        return inPath ? path.hasPrefix(search.path) && path.count > search.path.count : path == search.path
+    }
+}
+
 public enum Merchants {
     private static let tech: Set<String> = ["phones", "computers", "tv", "gaming", "photo", "audio", "accessories"]
 

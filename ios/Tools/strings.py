@@ -103,6 +103,7 @@ T = [
     ("close", "Fermer", "Close", "Cerrar"),
     ("pagePrice", "Prix lu sur cette page", "Price read on this page", "Precio leído en esta página"),
     ("pageNoted", "Prix noté", "Price noted", "Precio anotado"),
+    ("pageSecondHand", "Reconditionné : à noter dans l'onglet Reconditionné · Occasion", "Refurbished: note it under Refurbished · Used", "Reacondicionado: anótalo en Reacondicionado · Usado"),
     # Open Prices
     ("openTitle", "Prix relevés", "Prices seen", "Precios vistos"),
     ("openLoading", "Recherche des prix relevés…", "Looking for prices seen in stores…", "Buscando precios vistos en tiendas…"),

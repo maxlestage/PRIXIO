@@ -674,4 +674,40 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertNotNil(reader.confirm(choice, with: ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent", cents: 108_900), wanted: .secondHand))
         XCTAssertNil(reader.confirm(choice, with: ProductPage(title: "Apple iPhone 17 Pro Max 512 Go Argent", cents: 108_900), wanted: .secondHand))
     }
+
+    /// A store's search page lists products: no price read there is the price of one.
+    func testTheSearchOfAStoreIsKnownFromTheAddress() throws {
+        func merchant(_ id: String) throws -> Merchant { try XCTUnwrap(Merchants.merchant(id)) }
+        func url(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text)) }
+        // Every store's own search address is its search.
+        for store in Merchants.all {
+            let search = try XCTUnwrap(store.searchURL(for: "apple airpods 4"))
+            XCTAssertTrue(store.isSearch(search), store.id)
+        }
+        let boulanger = try merchant("boulanger")
+        XCTAssertTrue(boulanger.isSearch(try url("https://www.boulanger.com/resultats?tr=apple+airpods+4&page=2")))
+        XCTAssertFalse(boulanger.isSearch(try url("https://www.boulanger.com/ref/1213456")))
+        XCTAssertFalse(boulanger.isSearch(try url("https://www.boulanger.com/")))
+        let ldlc = try merchant("ldlc")
+        XCTAssertTrue(ldlc.isSearch(try url("https://www.ldlc.com/recherche/iphone%2017/page2/")))
+        XCTAssertFalse(ldlc.isSearch(try url("https://www.ldlc.com/fiche/PB00702830.html")))
+        XCTAssertFalse(ldlc.isSearch(try url("https://www.ldlc.com/recherche/")))
+        let amazon = try merchant("amazon")
+        XCTAssertTrue(amazon.isSearch(try url("https://www.amazon.fr/s?k=airpods")))
+        XCTAssertFalse(amazon.isSearch(try url("https://www.amazon.fr/samsung-galaxy/dp/B0")))
+        XCTAssertFalse(amazon.isSearch(try url("https://www.fnac.com/s?k=airpods")))
+    }
+
+    /// Boulanger's results for "apple airpods 4" on 28 November 2026: the cheapest of
+    /// the list was a refurbished pair. It is no price of the new list.
+    func testARefurbishedListingIsNotThePriceOfTheNewOne() throws {
+        let reader = try reader("apple airpods 4")
+        let refurbished = "Ecouteurs APPLE AirPods 4 - Sans fil, autonomie 30h Reconditionné"
+        XCTAssertTrue(reader.saysSecondHand(refurbished))
+        XCTAssertFalse(reader.saysSecondHand("Ecouteurs APPLE AirPods 4 - Sans fil, autonomie 30h"))
+        let page = [listing(refurbished, 99.99), listing("Ecouteurs APPLE AirPods 4 - Sans fil, autonomie 30h", 129)]
+        XCTAssertEqual(reader.choose(from: page)?.listing.cents, 12_900)
+        XCTAssertEqual(reader.choose(from: page, wanted: .secondHand)?.listing.cents, 9_999)
+        XCTAssertNil(reader.choose(from: [page[0]]))
+    }
 }

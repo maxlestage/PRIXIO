@@ -236,6 +236,14 @@ fn offer_of(product: &Value) -> Option<(f64, String)> {
         Value::Array(list) => list.first().unwrap_or(&Value::Null),
         other => other,
     };
+    // "From 99 € to 199 €, 7 offers" sums up a list: it is not the price of a product.
+    if offers["price"].is_null() {
+        let amount = |name: &str| text_value(&offers[name]).and_then(|text| number(&text));
+        let range = matches!((amount("lowPrice"), amount("highPrice")), (Some(low), Some(high)) if high > low);
+        if range || amount("offerCount").is_some_and(|count| count > 1.0) {
+            return None;
+        }
+    }
     let raw = [&offers["price"], &offers["lowPrice"], &detail["price"]]
         .into_iter()
         .find_map(text_value)?;
@@ -1021,6 +1029,13 @@ mod tests {
             ("Casque Sony", 349.0, None)
         );
 
+        // The summary of a list of seven offers, as a store's search page declares it.
+        assert_eq!(
+            product(
+                r#"<script type="application/ld+json">{"@type":"Product","name":"apple airpods 4","offers":{"@type":"AggregateOffer","lowPrice":"99.00","highPrice":"199.99","offerCount":"7","priceCurrency":"EUR"}}</script>"#
+            ),
+            None
+        );
         // A list, dollars, nothing.
         assert_eq!(
             product(

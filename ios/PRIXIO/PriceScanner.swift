@@ -279,7 +279,9 @@ final class PriceScanner {
 
     /// The listings of the page shown, read for a few seconds while they come, and the
     /// next page of the list. `nil` when the reading was called off.
-    private func listings(in view: WKWebView, seconds: Int, enough: ([Listing]) -> Bool) async -> (listings: [Listing], refused: Bool, next: URL?)? {
+    private func listings(
+        of merchant: Merchant, in view: WKWebView, seconds: Int, enough: ([Listing]) -> Bool
+    ) async -> (listings: [Listing], refused: Bool, next: URL?)? {
         var listings: [Listing] = []
         var refused = false
         var next: URL?
@@ -294,8 +296,10 @@ final class PriceScanner {
             listings = ListingReader.listings(json: answer, base: view.url)
             refused = ListingReader.refused(json: answer)
             next = ListingReader.next(json: answer)
-            // A precise request may lead to the product's own page.
-            if listings.isEmpty, let single = PagePrice(json: await Offscreen.evaluate(PagePrice.script, in: view)) {
+            // A precise request may lead to the product's own page: then the address
+            // is no longer that of the store's search.
+            if listings.isEmpty, let shown = view.url, !merchant.isSearch(shown),
+               let single = PagePrice(json: await Offscreen.evaluate(PagePrice.script, in: view)) {
                 listings = [Listing(title: single.name, cents: single.cents, url: view.url)]
             }
             if enough(listings) { looksAfterFound += 1 }
@@ -338,7 +342,7 @@ final class PriceScanner {
         while let url = page, pages < 3 {
             view.load(URLRequest(url: url))
             let known = all
-            let shown = await self.listings(in: view, seconds: pages == 0 ? 16 : 10) { found in
+            let shown = await self.listings(of: merchant, in: view, seconds: pages == 0 ? 16 : 10) { found in
                 run.reader.choose(from: known + found, wanted: wanted) != nil
             }
             guard let shown else { return nil }
@@ -412,10 +416,16 @@ extension PriceScanner {
       }
 
       // 1. What the page declares: schema.org products (JSON-LD).
+      // "From 99 € to 199 €, 7 offers" sums up a list: it is not the price of a product.
+      function several(offers) {
+        if (offers.price !== undefined) return false;
+        var low = number(offers.lowPrice), high = number(offers.highPrice);
+        return (low !== null && high !== null && high > low) || parseInt(offers.offerCount, 10) > 1;
+      }
       function offerOf(product) {
         var offers = product.offers;
         if (Array.isArray(offers)) offers = offers[0];
-        if (!offers || typeof offers !== "object") return null;
+        if (!offers || typeof offers !== "object" || several(offers)) return null;
         var detail = offers.priceSpecification;
         if (Array.isArray(detail)) detail = detail[0];
         var raw = offers.price !== undefined ? offers.price

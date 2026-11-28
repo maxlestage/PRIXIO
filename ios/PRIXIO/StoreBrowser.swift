@@ -30,10 +30,15 @@ struct PagePrice: Equatable {
 
 /// A store's site, inside the app. When the page open is a product page that declares
 /// its price (the way stores tell search engines), PRIXIO offers to note it: one tap
-/// instead of typing. Nothing is read from pages the person did not open.
+/// instead of typing. Nothing is read from pages the person did not open. A list of
+/// results is not a product page: no price is offered there. A price that belongs to
+/// the other list (a refurbished product, when new ones are compared) is shown with
+/// the reason why it is not noted.
 struct StoreBrowser: View {
     let merchant: Merchant
     let url: URL
+    /// Why the price of a page cannot be noted in the list shown; `nil` when it can.
+    var refuse: (PagePrice) -> String? = { _ in nil }
     /// Called with the price, in cents, and the page it is on, when the person notes it.
     let note: (Int, URL?) -> Void
 
@@ -79,11 +84,13 @@ struct StoreBrowser: View {
             WebView(webView: page.webView)
 
             if let found = page.price {
+                let reason = refuse(found)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: noted == found.cents ? t.pageNoted : t.pagePrice)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(verbatim: reason ?? (noted == found.cents ? t.pageNoted : t.pagePrice))
+                            .font(.caption.weight(reason == nil ? .regular : .semibold))
+                            .foregroundStyle(reason == nil ? Color.secondary : Theme.amber)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(verbatim: found.cents.euros)
                             .font(.title3.weight(.heavy).monospacedDigit())
                         Text(verbatim: found.name)
@@ -103,7 +110,8 @@ struct StoreBrowser: View {
                             .background(noted == found.cents ? AnyShapeStyle(Theme.mint.opacity(0.25)) : AnyShapeStyle(Theme.gradient), in: Capsule())
                             .foregroundStyle(.white)
                     }
-                    .disabled(noted == found.cents)
+                    .disabled(noted == found.cents || reason != nil)
+                    .opacity(reason == nil ? 1 : 0.4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
@@ -119,7 +127,7 @@ struct StoreBrowser: View {
             // Pages change without loading (and prices appear late): look again now and
             // then, while the store is open.
             while !Task.isCancelled {
-                await page.read()
+                await page.read(in: merchant)
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }
@@ -142,12 +150,17 @@ struct StoreBrowser: View {
             host = url.host ?? ""
         }
 
-        func read() async {
+        func read(in merchant: Merchant) async {
             host = webView.url?.host ?? host
             canGoBack = webView.canGoBack
             loading = webView.isLoading
             progress = webView.estimatedProgress
             guard !webView.isLoading else { return }
+            // The store's search lists products: no price there is the price of one.
+            if let shown = webView.url, merchant.isSearch(shown) {
+                price = nil
+                return
+            }
             // The script answers with text, read here: "{}" when the page declares no price.
             let answer: String = await withCheckedContinuation { continuation in
                 webView.evaluateJavaScript(PagePrice.script) { result, _ in
@@ -240,10 +253,16 @@ extension PagePrice {
       for (var i = 0; i < scripts.length; i++) {
         try { walk(JSON.parse(scripts[i].textContent)); } catch (error) {}
       }
+      // "From 99 € to 199 €, 7 offers" sums up a list: it is not the price of a product.
+      function several(offers) {
+        if (offers.price !== undefined) return false;
+        var low = number(offers.lowPrice), high = number(offers.highPrice);
+        return (low !== null && high !== null && high > low) || parseInt(offers.offerCount, 10) > 1;
+      }
       function offerOf(product) {
         var offers = product.offers;
         if (Array.isArray(offers)) offers = offers[0];
-        if (!offers) return null;
+        if (!offers || several(offers)) return null;
         var detail = offers.priceSpecification;
         if (Array.isArray(detail)) detail = detail[0];
         var raw = offers.price !== undefined ? offers.price

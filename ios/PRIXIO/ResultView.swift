@@ -209,7 +209,14 @@ struct ResultView: View {
             visited = nil
             notedInStore = false
         }) { visit in
-            StoreBrowser(merchant: visit.merchant, url: visit.url) { cents, page in
+            StoreBrowser(merchant: visit.merchant, url: visit.url, refuse: { price in
+                // New and second-hand are two lists: a refurbished product is not noted as new.
+                guard !secondHand else { return nil }
+                let reader = ListingReader(
+                    engine: engine, understanding: understanding, product: product, storage: storage, colour: colour
+                )
+                return reader.saysSecondHand(price.name) ? t.pageSecondHand : nil
+            }) { cents, page in
                 store.note(search, merchant: visit.merchant, cents: cents, shippingCents: 0, pageURL: page)
                 notedInStore = true
             }

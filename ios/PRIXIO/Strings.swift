@@ -120,6 +120,7 @@ struct Strings {
     let close: String
     let pagePrice: String
     let pageNoted: String
+    let pageSecondHand: String
     let openTitle: String
     let openLoading: String
     let openEmpty: String
@@ -317,6 +318,7 @@ struct Strings {
         close: "Fermer",
         pagePrice: "Prix lu sur cette page",
         pageNoted: "Prix noté",
+        pageSecondHand: "Reconditionné : à noter dans l'onglet Reconditionné · Occasion",
         openTitle: "Prix relevés",
         openLoading: "Recherche des prix relevés…",
         openEmpty: "Aucun prix relevé pour ce produit depuis moins de 6 mois.",
@@ -507,6 +509,7 @@ struct Strings {
         close: "Close",
         pagePrice: "Price read on this page",
         pageNoted: "Price noted",
+        pageSecondHand: "Refurbished: note it under Refurbished · Used",
         openTitle: "Prices seen",
         openLoading: "Looking for prices seen in stores…",
         openEmpty: "No price seen for this product in the last 6 months.",
@@ -697,6 +700,7 @@ struct Strings {
         close: "Cerrar",
         pagePrice: "Precio leído en esta página",
         pageNoted: "Precio anotado",
+        pageSecondHand: "Reacondicionado: anótalo en Reacondicionado · Usado",
         openTitle: "Precios vistos",
         openLoading: "Buscando precios vistos en tiendas…",
         openEmpty: "Ningún precio visto para este producto en los últimos 6 meses.",
