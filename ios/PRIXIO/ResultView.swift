@@ -15,13 +15,14 @@ struct ResultView: View {
     @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
     @AppStorage(Prefs.livePrices) private var livePrices = true
     @AppStorage(Prefs.serverPrices) private var serverPrices = true
-    @AppStorage(Prefs.includeUsed) private var includeUsed = false
     @AppStorage(Prefs.openInApp) private var openInApp = true
     @AppStorage(Prefs.askPrice) private var askPrice = true
     @AppStorage(Prefs.hiddenMerchants) private var hiddenMerchants = ""
     @State private var storage: String?
     @State private var size: String?
     @State private var colour: String?
+    /// The list shown: new products, or refurbished and used ones. Never both.
+    @State private var secondHand: Bool
     @State private var visit: Visit?
     @State private var visited: Merchant?
     @State private var notedInStore = false
@@ -52,6 +53,9 @@ struct ResultView: View {
         _storage = State(initialValue: query.storage ?? product?.storages.first { $0 == reading.storage })
         _size = State(initialValue: query.size ?? product?.sizes.first { same($0, understanding.size) })
         _colour = State(initialValue: query.colour ?? product?.colours.first { $0 == reading.colour })
+        // The list saved with the search, else the one the request asks for.
+        let asked = understanding.condition == .refurbished || understanding.condition == .used
+        _secondHand = State(initialValue: query.secondHand ?? asked)
     }
 
     // MARK: - What is searched
@@ -66,28 +70,35 @@ struct ResultView: View {
         return parts.joined(separator: " ")
     }
 
+    /// The two lists are two searches: their prices, history and alert are kept apart.
     private var key: String {
-        Words.normalize(searchQuery).joined(separator: " ")
+        Words.normalize(searchQuery).joined(separator: " ") + (secondHand ? " reconditionne" : "")
     }
 
     private var title: String {
-        product == nil ? understanding.title : searchQuery
+        let title = product == nil ? understanding.title : searchQuery
+        return secondHand ? "\(title) · \(t.conditionRefurbished)" : title
     }
 
     private var search: SavedSearch {
         SavedSearch(
             key: key, title: title, query: product?.fullName ?? query.text, productID: product?.id,
             category: product?.category ?? understanding.category,
-            storage: storage, size: size, colour: colour
+            storage: storage, size: size, colour: colour, secondHand: secondHand
         )
     }
 
-    /// The stores worth opening for the request.
+    /// The stores of the list shown. New: the stores that sell new products. Second
+    /// hand: the stores of refurbished and used products first, then those that sell
+    /// both, read for what they sell refurbished.
     private var relevant: [Merchant] {
-        engine.merchants(
+        let all = engine.merchants(
             for: understanding, product: product,
-            includeUsed: includeUsed, hidden: Prefs.hidden(hiddenMerchants)
+            includeUsed: true, hidden: Prefs.hidden(hiddenMerchants)
         )
+        let second = all.filter { $0.kind == .refurbished || $0.kind == .used }
+        let first = all.filter { $0.kind != .refurbished && $0.kind != .used }
+        return secondHand ? second + first.filter { $0.kind == .general || $0.kind == .specialist } : first
     }
 
     /// The price shown for a store: the one read on its site a moment ago, else the last
@@ -125,13 +136,13 @@ struct ResultView: View {
 
     /// What starts a new reading of the stores.
     private var scanID: String {
-        "\(key)|\(includeUsed)|\(hiddenMerchants)|\(livePrices)|\(serverPrices)"
+        "\(key)|\(hiddenMerchants)|\(livePrices)|\(serverPrices)"
     }
 
     private func scan(force: Bool = false) async {
         if livePrices {
             await scanner.scan(
-                search: search, query: searchQuery, merchants: relevant,
+                search: search, query: searchQuery, secondHand: secondHand, merchants: relevant,
                 engine: engine, understanding: understanding, product: product, storage: storage, colour: colour,
                 store: store, askServer: serverPrices, force: force
             )
@@ -153,10 +164,14 @@ struct ResultView: View {
                 header
                 understood
                 if let product { variants(product) }
-                OpenPricesSection(
-                    engine: engine, understanding: understanding, product: product,
-                    storage: storage, colour: colour
-                )
+                category
+                // Prices seen in stores are prices of new products.
+                if !secondHand {
+                    OpenPricesSection(
+                        engine: engine, understanding: understanding, product: product,
+                        storage: storage, colour: colour
+                    )
+                }
                 if let best = ranked.first { bestCard(best, ranked: ranked) }
                 stores(ranked)
                 history
@@ -220,7 +235,8 @@ struct ResultView: View {
 
     /// Opens the listing whose price was read, else the store's search.
     private func open(_ merchant: Merchant) {
-        guard let url = scanner.price(key, merchant)?.url ?? merchant.searchURL(for: searchQuery) else { return }
+        let asked = PriceScanner.query(searchQuery, in: merchant, secondHand: secondHand)
+        guard let url = scanner.price(key, merchant)?.url ?? merchant.searchURL(for: asked) else { return }
         if openInApp {
             visited = merchant
             visit = Visit(merchant: merchant, url: url)
@@ -230,6 +246,23 @@ struct ResultView: View {
     }
 
     // MARK: - Sections
+
+    /// New, or refurbished and used: two lists, one at a time.
+    private var category: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(t.catNew, selection: $secondHand) {
+                Text(verbatim: t.catNew).tag(false)
+                Text(verbatim: t.catSecond).tag(true)
+            }
+            .pickerStyle(.segmented)
+            if secondHand {
+                Text(verbatim: t.catSecondHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .haptic(secondHand)
+    }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -386,9 +419,6 @@ struct ResultView: View {
             Text(verbatim: livePrices ? t.storesHint : t.askPriceFooter)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Toggle(t.includeUsed, isOn: $includeUsed)
-                .font(.subheadline)
-                .tint(Theme.accent)
             refreshButton
             VStack(spacing: 8) {
                 ForEach(merchants) { merchant in
@@ -412,7 +442,6 @@ struct ResultView: View {
                 }
             }
         }
-        .haptic(includeUsed)
     }
 
     /// Reads the stores again; while they are read, how far the reading is.

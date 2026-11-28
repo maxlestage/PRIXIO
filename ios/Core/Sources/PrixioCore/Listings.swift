@@ -39,6 +39,17 @@ public struct ProductPage: Hashable, Sendable {
     }
 }
 
+/// What is looked for in a store: new products and second-hand ones (refurbished or
+/// used) are two lists that are never mixed.
+public enum Wanted: Sendable {
+    /// New only: a listing that says "reconditionné" or "occasion" is left out.
+    case new
+    /// Refurbished or used only: a listing must say so.
+    case secondHand
+    /// Whatever the listing says: the store sells nothing but second-hand products.
+    case any
+}
+
 /// Reads the listings of a store's page with the models, and keeps the one that is the
 /// product asked: the very product, the storage and the colour chosen, new unless asked
 /// otherwise, and not an accessory made for it.
@@ -79,6 +90,31 @@ public final class ListingReader {
     ]
     private static let made: Set<String> = ["pour", "for", "para"]
 
+    /// Words by which a listing says it is not new.
+    static let secondHand: Set<String> = [
+        "reconditionne", "reconditionnee", "reconditionnes", "reconditionnees", "reconditionnement",
+        "refurbished", "renewed", "refurb", "occasion", "occasions", "used", "usado", "usada",
+        "reacondicionado", "reacondicionada", "seminuevo", "seminueva", "remanufacture",
+    ]
+    private static let secondHandPairs: Set<String> = [
+        "seconde main", "second hand", "seconde vie", "segunda mano", "tres bon", "bon etat", "parfait etat",
+        "etat correct", "comme neuf", "grade a", "grade b", "grade c", "pre owned", "deja utilise",
+    ]
+
+    /// Whether the request itself asks for refurbished or used products.
+    public var asksSecondHand: Bool {
+        condition == .refurbished || condition == .used
+    }
+
+    /// Whether a title says the product is refurbished or used.
+    public func saysSecondHand(_ title: String) -> Bool {
+        let read = reading(title)
+        if let said = read.understanding.condition, said != .new { return true }
+        let words = Words.normalize(title)
+        if !Self.secondHand.isDisjoint(with: words) { return true }
+        return zip(words, words.dropFirst()).contains { Self.secondHandPairs.contains("\($0) \($1)") }
+    }
+
     private func reading(_ title: String) -> Reading {
         if let known = readings[title] { return known }
         let reading = engine.read(title)
@@ -87,7 +123,7 @@ public final class ListingReader {
     }
 
     /// How a listing stands to what is asked; `nil` when it is something else.
-    func relation(of listing: Listing, anyCondition: Bool) -> Relation? {
+    func relation(of listing: Listing, wanted: Wanted) -> Relation? {
         guard listing.cents > 0, listing.cents < 10_000_000 else { return nil }
         let read = reading(listing.title)
         let words = read.understanding.tokens
@@ -97,9 +133,11 @@ public final class ListingReader {
            words[..<first].contains(where: { Self.made.contains($0) }) {
             return nil
         }
-        if !anyCondition, condition == nil || condition == .new,
-           let said = read.understanding.condition, said != .new {
-            return nil
+        // New and second-hand are two lists: a listing is in the one that is read.
+        switch wanted {
+        case .new: if saysSecondHand(listing.title) { return nil }
+        case .secondHand: if !saysSecondHand(listing.title) { return nil }
+        case .any: break
         }
         guard let product else {
             // Not in the catalog: every word asked, no variant that was not, the storage asked.
@@ -138,11 +176,11 @@ public final class ListingReader {
     /// variant asked before a variant not stated, before another colour; among those,
     /// the cheapest that is not far under the others (a price far under is something
     /// else, whatever its title).
-    public func candidates(from listings: [Listing], anyCondition: Bool = false) -> [ListingChoice] {
+    public func candidates(from listings: [Listing], wanted: Wanted = .new) -> [ListingChoice] {
         var kept: [(listing: Listing, relation: Relation)] = []
         var seen: Set<Listing> = []
         for listing in listings where seen.insert(listing).inserted {
-            if let relation = relation(of: listing, anyCondition: anyCondition) { kept.append((listing, relation)) }
+            if let relation = relation(of: listing, wanted: wanted) { kept.append((listing, relation)) }
         }
         var choices: [ListingChoice] = []
         for relation in [Relation.exact, .unspecified, .otherColour] {
@@ -157,23 +195,21 @@ public final class ListingReader {
     }
 
     /// The listing to show for a store: the first of its candidates.
-    public func choose(from listings: [Listing], anyCondition: Bool = false) -> ListingChoice? {
-        candidates(from: listings, anyCondition: anyCondition).first
+    public func choose(from listings: [Listing], wanted: Wanted = .new) -> ListingChoice? {
+        candidates(from: listings, wanted: wanted).first
     }
 
     /// What stays of a listing once the page of its product is read. `nil` when the
-    /// page says it is something else: refurbished when new is asked ("… · Reconditionné",
+    /// page says it is something else: second-hand when new is asked ("… · Reconditionné",
     /// which the list did not say), another product, another storage, or a price that
     /// has nothing to do with the one listed. Else the listing at the price of its page.
-    public func confirm(_ choice: ListingChoice, with page: ProductPage, anyCondition: Bool = false) -> ListingChoice? {
+    public func confirm(_ choice: ListingChoice, with page: ProductPage, wanted: Wanted = .new) -> ListingChoice? {
         guard page.cents * 2 >= choice.listing.cents, page.cents <= choice.listing.cents * 2 else { return nil }
         var relation = choice.relation
         if !page.title.isEmpty {
             let read = reading(page.title)
-            if !anyCondition, condition == nil || condition == .new,
-               let said = read.understanding.condition, said != .new {
-                return nil
-            }
+            // New is asked: a page that says "reconditionné" says the list was wrong.
+            if wanted == .new, saysSecondHand(page.title) { return nil }
             if let product, let named = read.product {
                 guard named.id == product.id else { return nil }
                 let said = self.storage(of: page.title, product: product, read: read.storage)

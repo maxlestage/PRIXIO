@@ -15,6 +15,8 @@ struct SavedSearch: Codable, Hashable, Identifiable {
     var storage: String?
     var size: String?
     var colour: String?
+    /// Whether it is the search of refurbished and used products.
+    var secondHand: Bool?
 
     var id: String { key }
 }

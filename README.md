@@ -131,6 +131,9 @@ python3 ios/Training/train.py   # réécrit ios/Core/Sources/PrixioCore/Resource
 python3 ios/Tools/strings.py    # réécrit ios/PRIXIO/Strings.swift
 ```
 
+Le neuf et le reconditionné ou l'occasion sont deux listes distinctes, jamais mélangées :
+chacune a ses boutiques, son meilleur prix, son historique et son alerte.
+
 Aucun prix n'est inventé, et aucun prix vu il y a plus de six mois n'est affiché. Ceux que
 l'app affiche viennent de quatre endroits :
 

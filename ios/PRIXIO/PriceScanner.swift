@@ -128,6 +128,8 @@ final class PriceScanner {
     private final class Run {
         let key: String
         let query: String
+        /// Whether the list read is that of refurbished and used products.
+        let secondHand: Bool
         let reader: ListingReader
         let store: Store
         let search: SavedSearch
@@ -135,9 +137,10 @@ final class PriceScanner {
         /// What the PRIXIO server read, once it answered.
         var server: [String: ServerAnswer] = [:]
 
-        init(key: String, query: String, reader: ListingReader, store: Store, search: SavedSearch, line: [Merchant]) {
+        init(key: String, query: String, secondHand: Bool, reader: ListingReader, store: Store, search: SavedSearch, line: [Merchant]) {
             self.key = key
             self.query = query
+            self.secondHand = secondHand
             self.reader = reader
             self.store = store
             self.search = search
@@ -145,8 +148,21 @@ final class PriceScanner {
         }
     }
 
+    /// What is kept of a store's listings: the list read, or anything where the store
+    /// sells nothing but second-hand products.
+    static func wanted(in merchant: Merchant, secondHand: Bool) -> Wanted {
+        if merchant.kind == .refurbished || merchant.kind == .used { return .any }
+        return secondHand ? .secondHand : .new
+    }
+
+    /// What a store is asked: where it also sells new products, second-hand ones are
+    /// asked for by name.
+    static func query(_ query: String, in merchant: Merchant, secondHand: Bool) -> String {
+        wanted(in: merchant, secondHand: secondHand) == .secondHand ? "\(query) reconditionné" : query
+    }
+
     func scan(
-        search: SavedSearch, query: String, merchants: [Merchant],
+        search: SavedSearch, query: String, secondHand: Bool = false, merchants: [Merchant],
         engine: Engine, understanding: Understanding, product: Product?, storage: String?, colour: String?,
         store: Store, askServer: Bool = true, force: Bool = false
     ) async {
@@ -172,7 +188,7 @@ final class PriceScanner {
         }
         await Offscreen.prepare()
         let run = Run(
-            key: key, query: query,
+            key: key, query: query, secondHand: secondHand,
             reader: ListingReader(engine: engine, understanding: understanding, product: product, storage: storage, colour: colour),
             store: store, search: search, line: line
         )
@@ -184,7 +200,8 @@ final class PriceScanner {
             // in where the phone reads nothing.
             let ids = line.map(\.id)
             workers.append(Task { @MainActor in
-                let answers = await ServerPrices().read(query: query, stores: ids)
+                let asked = secondHand ? "\(query) reconditionné" : query
+                let answers = await ServerPrices().read(query: asked, stores: ids)
                 guard !Task.isCancelled else { return }
                 run.server = answers
                 for merchant in line where self.state(key, merchant) == .nothing || self.state(key, merchant) == .refused {
@@ -235,17 +252,17 @@ final class PriceScanner {
     /// too, does not say otherwise.
     private func fill(_ merchant: Merchant, _ run: Run) async {
         guard let answer = run.server[merchant.id] else { return }
-        let anyCondition = merchant.kind == .refurbished
+        let wanted = Self.wanted(in: merchant, secondHand: run.secondHand)
         var kept: LivePrice?
-        for choice in run.reader.candidates(from: answer.listings, anyCondition: anyCondition) {
-            let fallback = merchant.searchURL(for: run.query)
+        for choice in run.reader.candidates(from: answer.listings, wanted: wanted) {
+            let fallback = merchant.searchURL(for: Self.query(run.query, in: merchant, secondHand: run.secondHand))
             guard let url = choice.listing.url, let page = await ServerPrices().product(at: url) else {
                 // Its page could not be read: the listing stands as the list gave it.
                 kept = LivePrice(choice, fallback: fallback, date: answer.read)
                 break
             }
             guard !Task.isCancelled else { return }
-            if let confirmed = run.reader.confirm(choice, with: page, anyCondition: anyCondition) {
+            if let confirmed = run.reader.confirm(choice, with: page, wanted: wanted) {
                 kept = LivePrice(confirmed, page: page, fallback: fallback, date: .now)
                 break
             }
@@ -310,8 +327,8 @@ final class PriceScanner {
     /// Reads a store for the request: its results, page after page while the product is
     /// not found, then the page of the product kept. `nil` when the reading was called off.
     private func read(_ merchant: Merchant, _ run: Run, in view: WKWebView) async -> State? {
-        guard let search = merchant.searchURL(for: run.query) else { return .nothing }
-        let anyCondition = merchant.kind == .refurbished
+        let wanted = Self.wanted(in: merchant, secondHand: run.secondHand)
+        guard let search = merchant.searchURL(for: Self.query(run.query, in: merchant, secondHand: run.secondHand)) else { return .nothing }
         var all: [Listing] = []
         var refused = false
         var page: URL? = search
@@ -320,7 +337,7 @@ final class PriceScanner {
             view.load(URLRequest(url: url))
             let known = all
             let shown = await self.listings(in: view, seconds: pages == 0 ? 16 : 10) { found in
-                run.reader.choose(from: known + found, anyCondition: anyCondition) != nil
+                run.reader.choose(from: known + found, wanted: wanted) != nil
             }
             guard let shown else { return nil }
             pages += 1
@@ -328,11 +345,11 @@ final class PriceScanner {
             let before = all.count
             for listing in shown.listings where !all.contains(listing) { all.append(listing) }
             // The product asked is there, or the list brings nothing more: no next page.
-            if run.reader.choose(from: all, anyCondition: anyCondition)?.relation == .exact || all.count == before { break }
+            if run.reader.choose(from: all, wanted: wanted)?.relation == .exact || all.count == before { break }
             page = shown.next
         }
         // The page of each candidate, best first: the first one it does not contradict.
-        for choice in run.reader.candidates(from: all, anyCondition: anyCondition) {
+        for choice in run.reader.candidates(from: all, wanted: wanted) {
             guard let url = choice.listing.url, url != search, url != view.url || pages > 1 else {
                 return .found(LivePrice(choice, fallback: search, date: .now))
             }
@@ -342,7 +359,7 @@ final class PriceScanner {
                 // Its page declares no price: the listing stands as the list gave it.
                 return .found(LivePrice(choice, fallback: search, date: .now))
             }
-            if let confirmed = run.reader.confirm(choice, with: declared, anyCondition: anyCondition) {
+            if let confirmed = run.reader.confirm(choice, with: declared, wanted: wanted) {
                 return .found(LivePrice(confirmed, page: declared, fallback: search, date: .now))
             }
         }

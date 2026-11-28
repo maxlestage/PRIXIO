@@ -188,6 +188,8 @@ struct Query: Hashable {
     var storage: String?
     var size: String?
     var colour: String?
+    /// The list to open: new products, or refurbished and used ones.
+    var secondHand: Bool?
 
     init(text: String, productID: String? = nil) {
         self.text = text
@@ -200,6 +202,7 @@ struct Query: Hashable {
         storage = search.storage
         size = search.size
         colour = search.colour
+        secondHand = search.secondHand
     }
 }
 

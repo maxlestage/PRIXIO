@@ -70,7 +70,9 @@ struct Strings {
     let conditionUsed: String
     let exactVariant: String
     let storesTitle: String
-    let includeUsed: String
+    let catNew: String
+    let catSecond: String
+    let catSecondHint: String
     let kindBrand: String
     let kindSpecialist: String
     let kindGeneral: String
@@ -264,7 +266,9 @@ struct Strings {
         conditionUsed: "Occasion",
         exactVariant: "Le modèle exact",
         storesTitle: "Boutiques",
-        includeUsed: "Reconditionné et occasion",
+        catNew: "Neuf",
+        catSecond: "Reconditionné · Occasion",
+        catSecondHint: "Produits reconditionnés ou d'occasion uniquement : comparez l'état et la garantie avant d'acheter.",
         kindBrand: "Boutique de la marque",
         kindSpecialist: "Spécialiste",
         kindGeneral: "Généraliste",
@@ -451,7 +455,9 @@ struct Strings {
         conditionUsed: "Used",
         exactVariant: "The exact model",
         storesTitle: "Stores",
-        includeUsed: "Refurbished and used",
+        catNew: "New",
+        catSecond: "Refurbished · Used",
+        catSecondHint: "Refurbished or used products only: compare their condition and warranty before you buy.",
         kindBrand: "Brand store",
         kindSpecialist: "Specialist",
         kindGeneral: "General store",
@@ -638,7 +644,9 @@ struct Strings {
         conditionUsed: "Segunda mano",
         exactVariant: "El modelo exacto",
         storesTitle: "Tiendas",
-        includeUsed: "Reacondicionado y segunda mano",
+        catNew: "Nuevo",
+        catSecond: "Reacondicionado · Usado",
+        catSecondHint: "Solo productos reacondicionados o de segunda mano: compara su estado y su garantía antes de comprar.",
         kindBrand: "Tienda de la marca",
         kindSpecialist: "Especialista",
         kindGeneral: "Generalista",

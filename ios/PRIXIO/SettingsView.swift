@@ -5,7 +5,6 @@ import SwiftUI
 struct SettingsView: View {
     let engine: Engine
     @Environment(Store.self) private var store
-    @AppStorage(Prefs.includeUsed) private var includeUsed = false
     @AppStorage(Prefs.openInApp) private var openInApp = true
     @AppStorage(Prefs.askPrice) private var askPrice = true
     @AppStorage(Prefs.haptics) private var haptics = true
@@ -62,9 +61,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $includeUsed) {
-                        Label(t.includeUsed, systemImage: "arrow.triangle.2.circlepath")
-                    }
                     Toggle(isOn: $openInApp) {
                         Label(t.openInApp, systemImage: "safari")
                     }
@@ -180,7 +176,6 @@ struct SettingsView: View {
             .confirmationDialog(t.eraseConfirm, isPresented: $confirmErase, titleVisibility: .visible) {
                 Button(t.erase, role: .destructive) { store.erase() }
             }
-            .haptic(includeUsed)
             .haptic(openInApp)
             .haptic(bootAnimation)
         }

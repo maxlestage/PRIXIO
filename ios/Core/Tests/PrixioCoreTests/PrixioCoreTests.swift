@@ -478,7 +478,7 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(choice.relation, .exact)
         XCTAssertEqual(choice.count, 3, "two silver ones and the blue one")
         // A store of refurbished products sells nothing else.
-        XCTAssertEqual(reader.choose(from: page, anyCondition: true)?.listing.cents, 119_900)
+        XCTAssertEqual(reader.choose(from: page, wanted: .any)?.listing.cents, 119_900)
     }
 
     func testAnotherColourOrNoColourIsSaid() throws {
@@ -606,7 +606,7 @@ final class PrixioCoreTests: XCTestCase {
 
         let refurbished = ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent · Reconditionné", cents: 113_500, available: true, seller: "ALLOCCAZ")
         XCTAssertNil(reader.confirm(candidates[0], with: refurbished))
-        XCTAssertNotNil(reader.confirm(candidates[0], with: refurbished, anyCondition: true), "a store of refurbished products")
+        XCTAssertNotNil(reader.confirm(candidates[0], with: refurbished, wanted: .any), "a store of refurbished products")
 
         // The price of the page is the price: it is what the person will see there.
         let new = ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent", cents: 146_900, available: true, shippingCents: 0)
@@ -638,5 +638,40 @@ final class PrixioCoreTests: XCTestCase {
         let free = ServerPrices.product(json: Data(#"{"product":{"title":"x","price":10,"available":false,"shipping":0}}"#.utf8))
         XCTAssertEqual(free?.shippingCents, 0)
         XCTAssertEqual(free?.available, false)
+    }
+
+    // MARK: - New, and second-hand
+
+    func testNewAndSecondHandAreTwoLists() throws {
+        let reader = try reader("iPhone 17 Pro Max 256 Go", colour: "silver")
+        let page = [
+            listing("Apple iPhone 17 Pro Max 256 Go Argent", 1479),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent Reconditionné", 1199),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent - Occasion - Très bon état", 1099),
+            listing("iPhone 17 Pro Max 256 Go Argent (Renewed)", 1149),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent Grade A", 1129),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent seconde main", 1089),
+            listing("Coque iPhone 17 Pro Max occasion", 5),
+        ]
+        // New: the one listing that says nothing of a first life.
+        XCTAssertEqual(reader.candidates(from: page).map(\.listing.cents), [147_900])
+        // Second-hand: every one that says so, and only those, cheapest first.
+        XCTAssertEqual(reader.candidates(from: page, wanted: .secondHand).map(\.listing.cents), [108_900, 109_900, 112_900])
+        XCTAssertEqual(reader.choose(from: page, wanted: .secondHand)?.count, 5)
+        XCTAssertNil(reader.choose(from: [page[0]], wanted: .secondHand))
+        // A store of second-hand products: whatever the listing says.
+        XCTAssertEqual(reader.choose(from: [page[0]], wanted: .any)?.listing.cents, 147_900)
+
+        XCTAssertFalse(reader.saysSecondHand("Apple iPhone 17 Pro Max 256 Go Argent"))
+        for title in ["iPhone 17 reconditionné", "iPhone 17 Refurbished", "iPhone 17 d'occasion", "iPhone 17 comme neuf", "iPhone 17 reacondicionado"] {
+            XCTAssertTrue(reader.saysSecondHand(title), title)
+        }
+        XCTAssertFalse(reader.asksSecondHand)
+        XCTAssertTrue(try self.reader("iphone 17 pro max reconditionné").asksSecondHand)
+
+        // The page of a second-hand listing may say so or not: it stays second-hand.
+        let choice = try XCTUnwrap(reader.choose(from: page, wanted: .secondHand))
+        XCTAssertNotNil(reader.confirm(choice, with: ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent", cents: 108_900), wanted: .secondHand))
+        XCTAssertNil(reader.confirm(choice, with: ProductPage(title: "Apple iPhone 17 Pro Max 512 Go Argent", cents: 108_900), wanted: .secondHand))
     }
 }

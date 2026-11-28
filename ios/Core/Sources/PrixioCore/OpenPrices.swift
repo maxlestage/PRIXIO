@@ -200,7 +200,7 @@ public struct OpenSummary: Sendable {
 /// identifier.
 public struct OpenPrices: Sendable {
     public static let site = "https://prices.openfoodfacts.org"
-    private static let agent = "PRIXIO/1.7 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
+    private static let agent = "PRIXIO/1.8 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
 
     public init() {}
 

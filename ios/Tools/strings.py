@@ -53,7 +53,9 @@ T = [
     # Result
     ("exactVariant", "Le modèle exact", "The exact model", "El modelo exacto"),
     ("storesTitle", "Boutiques", "Stores", "Tiendas"),
-    ("includeUsed", "Reconditionné et occasion", "Refurbished and used", "Reacondicionado y segunda mano"),
+    ("catNew", "Neuf", "New", "Nuevo"),
+    ("catSecond", "Reconditionné · Occasion", "Refurbished · Used", "Reacondicionado · Usado"),
+    ("catSecondHint", "Produits reconditionnés ou d'occasion uniquement : comparez l'état et la garantie avant d'acheter.", "Refurbished or used products only: compare their condition and warranty before you buy.", "Solo productos reacondicionados o de segunda mano: compara su estado y su garantía antes de comprar."),
     ("kindBrand", "Boutique de la marque", "Brand store", "Tienda de la marca"),
     ("kindSpecialist", "Spécialiste", "Specialist", "Especialista"),
     ("kindGeneral", "Généraliste", "General store", "Generalista"),

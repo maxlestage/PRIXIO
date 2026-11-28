@@ -108,7 +108,6 @@ enum Prefs {
     static let haptics = "haptics"
     static let bootAnimation = "bootAnimation"
     static let openInApp = "openInApp"
-    static let includeUsed = "includeUsed"
     static let askPrice = "askPrice"
     static let hiddenMerchants = "hiddenMerchants"
     static let openPrices = "openPrices"
