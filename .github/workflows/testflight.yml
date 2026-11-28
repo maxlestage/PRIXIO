@@ -53,6 +53,13 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: python .github/scripts/testflight.py app
+      # The development certificates of earlier builds can sign nothing any more (their
+      # keys went with their machines) but count against Apple's limit: revoked here.
+      - env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python .github/scripts/testflight.py certificates
       # Every upload needs a new build number: ten per run, one per attempt.
       - id: number
         run: echo "build_number=$((GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"

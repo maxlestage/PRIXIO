@@ -3,6 +3,8 @@
     python testflight.py key            writes the .p8 key for xcodebuild, prints its path
     python testflight.py app            finds the app of BUNDLE_ID (output: app_id) and
                                         gives it the address of its privacy policy
+    python testflight.py certificates   revokes the development certificates that earlier
+                                        builds of this workflow created
     python testflight.py testers        waits until build BUILD_NUMBER of APP_ID is
                                         processed, then gives it to the internal testers
 """
@@ -84,6 +86,35 @@ def privacy(app_id):
     if done:
         print(f"Privacy policy: {', '.join(done)}.")
         summary([f"Privacy policy: {', '.join(done)}"])
+
+
+def certificates():
+    """Each build runs on a new machine, where Xcode creates a development certificate
+    with the API key. Its private key is lost with the machine: the certificate can sign
+    nothing any more, yet it counts, and Apple allows only a few. Those certificates,
+    and only those (named "Created via API" by Apple), are revoked before a build.
+    Distribution certificates, and certificates made by a person, are left alone."""
+    status, payload = call(
+        "GET",
+        "/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT"
+        "&fields[certificates]=name,displayName,certificateType,expirationDate&limit=200",
+    )
+    if status != 200:
+        print(f"::warning::Certificates not listed: App Store Connect answered {status}: {errors(payload)}")
+        return
+    revoked = 0
+    for certificate in payload.get("data", []):
+        attributes = certificate["attributes"]
+        names = f"{attributes.get('name') or ''} {attributes.get('displayName') or ''}"
+        if "created via api" not in names.lower():
+            print(f"Kept: {names.strip()} ({attributes.get('certificateType')}).")
+            continue
+        status, answer = call("DELETE", f"/certificates/{certificate['id']}")
+        if status in (200, 204):
+            revoked += 1
+        else:
+            print(f"::warning::{names.strip()} not revoked ({status}): {errors(answer)}")
+    print(f"{revoked} development certificate(s) of earlier builds revoked.")
 
 
 def find_build(app_id, number):
@@ -194,7 +225,7 @@ def testers():
 
 
 if __name__ == "__main__":
-    commands = {"key": key, "app": app, "testers": testers}
+    commands = {"key": key, "app": app, "certificates": certificates, "testers": testers}
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command not in commands:
         fail(f"usage: testflight.py {'|'.join(commands)}")
