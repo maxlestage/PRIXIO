@@ -9,6 +9,8 @@ pub mod islands;
 pub mod routes;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod prices;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod server;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod style;

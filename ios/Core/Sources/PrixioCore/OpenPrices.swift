@@ -121,6 +121,11 @@ public struct OpenOffer: Identifiable, Sendable {
 
     public var id: String { record.code }
 
+    /// The same record, without its prices seen before `day`; `nil` when none is left.
+    public func since(_ day: String) -> OpenOffer? {
+        summary.since(day).map { OpenOffer(record: record, storage: storage, colour: colour, summary: $0) }
+    }
+
     public func relation(toStorage asked: String?, colour askedColour: String?) -> Relation {
         if let asked, let storage, storage != asked { return .otherStorage }
         if let askedColour, let colour, colour != askedColour { return .otherColour }
@@ -195,7 +200,7 @@ public struct OpenSummary: Sendable {
 /// identifier.
 public struct OpenPrices: Sendable {
     public static let site = "https://prices.openfoodfacts.org"
-    private static let agent = "PRIXIO/1.5 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
+    private static let agent = "PRIXIO/1.6 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
 
     public init() {}
 

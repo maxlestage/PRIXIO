@@ -131,13 +131,20 @@ python3 ios/Training/train.py   # réécrit ios/Core/Sources/PrixioCore/Resource
 python3 ios/Tools/strings.py    # réécrit ios/PRIXIO/Strings.swift
 ```
 
-Aucun prix n'est inventé. Ceux que l'app affiche viennent de trois endroits :
+Aucun prix n'est inventé, et aucun prix vu il y a plus de six mois n'est affiché. Ceux que
+l'app affiche viennent de quatre endroits :
 
 - **Les sites des boutiques**, lus sur l'iPhone : l'app ouvre la recherche de chaque
   boutique, y lit les annonces et leurs prix, et ne garde que l'annonce que les modèles
   reconnaissent comme le produit demandé (même modèle, même capacité, ni accessoire ni
   reconditionné). Une page par boutique et par recherche, gardée une demi-heure ; une
   boutique qui refuse d'être lue reste à ouvrir.
+- **Le serveur PRIXIO** (`src/prices/`, en Rust, avec le site) : `GET /api/prices?q=…&stores=…`
+  lit la recherche des boutiques qui lui répondent, pour celles que l'iPhone n'a pas pu lire.
+  Il dit qui il est (`User-Agent: PRIXIO/…`), ne demande qu'une page par boutique et par
+  recherche, la garde une demi-heure, et laisse tranquille six heures une boutique qui
+  refuse : rien n'y contourne un refus. En ligne de commande :
+  `cargo run -- prices "iphone 17 pro max 256 go" ldlc leclerc`.
 - **[Open Prices](https://prices.openfoodfacts.org)**, la base ouverte (licence ODbL) des prix
   relevés en magasin par la communauté Open Food Facts : chaque prix porte son magasin, sa
   ville et sa date, les plus récents d'abord.

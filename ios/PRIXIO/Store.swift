@@ -108,13 +108,15 @@ final class Store {
         saved.notes.filter { $0.key == key }.sorted { $0.date < $1.date }
     }
 
-    /// The last price noted in each store for a search, cheapest total first.
+    /// The last price noted in each store for a search, cheapest total first. A price
+    /// last seen more than six months ago is history: it is compared to nothing.
     func latest(for key: String) -> [PriceNote] {
+        let sixMonthsAgo = Date.now.addingTimeInterval(-Double(Prefs.oldest) * 86400)
         var last: [String: PriceNote] = [:]
         for note in notes(for: key) {
             last[note.merchantID] = note
         }
-        return last.values.sorted { ($0.total, $0.merchantID) < ($1.total, $1.merchantID) }
+        return last.values.filter { $0.seen >= sixMonthsAgo }.sorted { ($0.total, $0.merchantID) < ($1.total, $1.merchantID) }
     }
 
     func best(for key: String) -> PriceNote? {

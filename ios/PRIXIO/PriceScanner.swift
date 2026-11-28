@@ -65,7 +65,7 @@ enum Offscreen {
 ///
 /// One page per store and per search, three stores at a time, kept half an hour. A store
 /// that answers with a check ("are you a robot?") is left alone: its price stays to be
-/// seen by opening it.
+/// seen by opening it, unless the PRIXIO server (`ServerPrices`) could read it.
 @MainActor
 @Observable
 final class PriceScanner {
@@ -110,6 +110,8 @@ final class PriceScanner {
         let store: Store
         let search: SavedSearch
         var line: [Merchant]
+        /// What the PRIXIO server read, once it answered.
+        var server: [String: ServerAnswer] = [:]
 
         init(key: String, query: String, reader: ListingReader, store: Store, search: SavedSearch, line: [Merchant]) {
             self.key = key
@@ -124,7 +126,7 @@ final class PriceScanner {
     func scan(
         search: SavedSearch, query: String, merchants: [Merchant],
         engine: Engine, understanding: Understanding, product: Product?, storage: String?, colour: String?,
-        store: Store, force: Bool = false
+        store: Store, askServer: Bool = true, force: Bool = false
     ) async {
         let key = search.key
         // The same search is read once at a time.
@@ -152,13 +154,27 @@ final class PriceScanner {
             reader: ListingReader(engine: engine, understanding: understanding, product: product, storage: storage, colour: colour),
             store: store, search: search, line: line
         )
-        let workers = (0..<min(3, line.count)).map { _ in
+        var workers = (0..<min(3, line.count)).map { _ in
             Task { @MainActor in await self.work(run) }
         }
+        if askServer {
+            // Meanwhile the PRIXIO server reads the stores that answer it: its prices fill
+            // in where the phone reads nothing.
+            let ids = line.map(\.id)
+            workers.append(Task { @MainActor in
+                let answers = await ServerPrices().read(query: query, stores: ids)
+                guard !Task.isCancelled else { return }
+                run.server = answers
+                for merchant in line where self.state(key, merchant) == .nothing || self.state(key, merchant) == .refused {
+                    self.fill(merchant, run)
+                }
+            })
+        }
+        let all = workers
         await withTaskCancellationHandler {
-            for worker in workers { await worker.value }
+            for worker in all { await worker.value }
         } onCancel: {
-            for worker in workers { worker.cancel() }
+            for worker in all { worker.cancel() }
         }
         // What was not read (the person went elsewhere) is not said to be anything.
         for (id, state) in states[key] ?? [:] where state == .waiting || state == .reading {
@@ -179,13 +195,33 @@ final class PriceScanner {
                 states[run.key, default: [:]][merchant.id] = outcome
                 pending[run.key] = max((pending[run.key] ?? 1) - 1, 0)
             }
+            if outcome == .nothing || outcome == .refused { fill(merchant, run) }
             readAt["\(run.key)|\(merchant.id)"] = .now
-            // A product followed keeps the history of what was read.
-            if case .found(let price) = outcome, run.store.isFavorite(run.key) || run.store.target(for: run.key) != nil {
-                run.store.saw(run.search, merchant: merchant, cents: price.cents, pageURL: price.url)
-            }
+            if case .found(let price) = outcome { keep(price, merchant, run) }
         }
         Offscreen.remove(view)
+    }
+
+    /// A product followed keeps the history of what was read.
+    private func keep(_ price: LivePrice, _ merchant: Merchant, _ run: Run) {
+        guard run.store.isFavorite(run.key) || run.store.target(for: run.key) != nil else { return }
+        run.store.saw(run.search, merchant: merchant, cents: price.cents, pageURL: price.url)
+    }
+
+    /// Where the phone read nothing in a store, the listing the server read there, if
+    /// the models know one to be the product asked.
+    private func fill(_ merchant: Merchant, _ run: Run) {
+        guard let answer = run.server[merchant.id],
+              let choice = run.reader.choose(from: answer.listings, anyCondition: merchant.kind == .refurbished)
+        else { return }
+        let price = LivePrice(
+            cents: choice.listing.cents, title: choice.listing.title,
+            url: choice.listing.url ?? merchant.searchURL(for: run.query), relation: choice.relation, date: answer.read
+        )
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+            states[run.key, default: [:]][merchant.id] = .found(price)
+        }
+        keep(price, merchant, run)
     }
 
     /// Opens the store's search for the request and reads it, for sixteen seconds at

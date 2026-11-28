@@ -214,3 +214,29 @@ async fn the_site_is_an_installable_app() {
     assert_eq!(worker.status(), 200);
     assert!(worker.text().contains("/icons/icon-192.png"));
 }
+
+/// The prices API needs a request and stores: without them it says so, and asks no
+/// store anything.
+#[tokio::test]
+async fn the_prices_api_needs_a_request_and_stores() {
+    let client = client().await;
+    for path in [
+        "/api/prices",
+        "/api/prices?q=a&stores=ldlc",
+        "/api/prices?q=iphone+17",
+    ] {
+        let res = client.get(path).await;
+        assert_eq!(res.status(), 400, "{path}");
+        assert!(res.text().contains("\"error\""), "{path}");
+    }
+    // Stores that are not known are left out: nothing is asked, nothing comes back.
+    let res = client
+        .get("/api/prices?q=caf%C3%A9+moulu&stores=nope,leboncoin")
+        .await;
+    assert_eq!(res.status(), 200);
+    let text = res.text();
+    assert!(
+        text.contains("\"query\":\"café moulu\"") && text.contains("\"stores\":[]"),
+        "{text}"
+    );
+}

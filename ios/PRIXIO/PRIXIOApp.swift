@@ -117,21 +117,29 @@ enum Prefs {
     static let autoRefresh = "autoRefresh"
     /// Whether the prices are read on the stores' pages.
     static let livePrices = "livePrices"
+    /// Whether the PRIXIO server is asked for the stores the phone could not read.
+    static let serverPrices = "serverPrices"
 
-    static let ages = [30, 90, 365, 0]
+    /// No price older than six months is shown, anywhere.
+    static let oldest = 180
+    static let ages = [30, 90, oldest]
 
-    static var maxAgeDays: Int {
-        UserDefaults.standard.object(forKey: maxAge) as? Int ?? 90
+    /// The age chosen, never more than six months.
+    static func age(_ days: Int) -> Int {
+        days > 0 && days <= oldest ? days : oldest
     }
 
-    /// "3 mois", or "Tous".
+    static var maxAgeDays: Int {
+        age(UserDefaults.standard.object(forKey: maxAge) as? Int ?? 90)
+    }
+
+    /// "3 mois".
     static func ageLabel(_ days: Int) -> String {
         let t = Strings.current
-        switch days {
+        switch age(days) {
         case 30: return t.age30
         case 90: return t.age90
-        case 365: return t.age365
-        default: return t.ageAll
+        default: return t.age180
         }
     }
 

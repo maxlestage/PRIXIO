@@ -31,9 +31,55 @@ fn main() -> std::io::Result<()> {
             println!("PRIXIO: {path} written");
             Ok(())
         }
+        // What the stores list for a request: `prixio prices "iphone 17 pro max" ldlc leclerc`
+        // (every store when none is named).
+        Some("prices") => {
+            let query = args.next().unwrap_or_default();
+            let named: Vec<String> = args.collect();
+            let ids: Vec<&str> = if named.is_empty() {
+                prixio::prices::STORES
+                    .iter()
+                    .map(|store| store.id)
+                    .collect()
+            } else {
+                named.iter().map(String::as_str).collect()
+            };
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            let reader = std::sync::Arc::new(prixio::prices::Prices::new());
+            for ids in ids.chunks(12) {
+                for (id, answer) in runtime.block_on(reader.search(&query, ids)) {
+                    println!(
+                        "{id}: {} ({} listings) {}",
+                        answer.status.name(),
+                        answer.items.len(),
+                        answer.url
+                    );
+                    for item in &answer.items {
+                        println!("  {:>10.2} €  {}", item.price, item.title);
+                    }
+                }
+            }
+            Ok(())
+        }
+        // The listings of a page saved in a file: `prixio read-page page.html https://…`.
+        Some("read-page") => {
+            let html = std::fs::read_to_string(args.next().unwrap_or_default())?;
+            let page = prixio::prices::extract::read(&html, &args.next().unwrap_or_default());
+            println!(
+                "{} listings{}",
+                page.items.len(),
+                if page.blocked { ", refused" } else { "" }
+            );
+            for item in &page.items {
+                println!("  {:>10.2} €  {}  {}", item.price, item.title, item.url);
+            }
+            Ok(())
+        }
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: run without arguments, `export <dir>` or `ios-icon <file>`"
+                "unknown command {other:?}: run without arguments, `export <dir>`, `ios-icon <file>` or `prices <request> [stores]`"
             );
             std::process::exit(2);
         }

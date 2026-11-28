@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.maxAge) private var maxAge = 90
     @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
     @AppStorage(Prefs.livePrices) private var livePrices = true
+    @AppStorage(Prefs.serverPrices) private var serverPrices = true
     @State private var confirmErase = false
     private let t = Strings.current
 
@@ -32,15 +33,19 @@ struct SettingsView: View {
                     Toggle(isOn: $livePrices) {
                         Label(t.liveToggle, systemImage: "bolt.horizontal.circle")
                     }
+                    Toggle(isOn: $serverPrices) {
+                        Label(t.serverToggle, systemImage: "server.rack")
+                    }
+                    .disabled(!livePrices)
                 } footer: {
-                    Text(verbatim: t.liveFooter)
+                    Text(verbatim: "\(t.liveFooter) \(t.serverFooter)")
                 }
 
                 Section {
                     Toggle(isOn: $openPrices) {
                         Label(t.openToggle, systemImage: "checkmark.seal")
                     }
-                    Picker(selection: $maxAge) {
+                    Picker(selection: Binding(get: { Prefs.age(maxAge) }, set: { maxAge = $0 })) {
                         ForEach(Prefs.ages, id: \.self) { days in
                             Text(verbatim: Prefs.ageLabel(days)).tag(days)
                         }

@@ -555,4 +555,37 @@ final class PrixioCoreTests: XCTestCase {
         // Screens for it, the 17 Pro, the 18 Pro: none of them is the phone asked.
         XCTAssertNil(try choice("amazon", colour: nil))
     }
+
+    // MARK: - The PRIXIO server
+
+    func testTheServerIsAskedAndRead() throws {
+        let url = try XCTUnwrap(ServerPrices.url(query: "café moulu 1+1", stores: ["ldlc", "leclerc"]))
+        XCTAssertEqual(
+            url.absoluteString,
+            "https://prixio-99b2e6292fa0.herokuapp.com/api/prices?q=caf%C3%A9%20moulu%201%2B1&stores=ldlc,leclerc"
+        )
+        XCTAssertNil(ServerPrices.url(query: "x", stores: []))
+
+        let json = #"""
+        {"query":"iphone 17 pro max 256 go","stores":[
+          {"id":"ldlc","status":"ok","age":600,"url":"https://www.ldlc.com/recherche/iphone/","items":[
+            {"t":"Apple iPhone 17 Pro Max 256 Go Argent","p":1135.0,"u":"https://www.ldlc.com/fiche/PB00702830.html"},
+            {"t":"Apple iPhone 17 Pro Max 256 Go Bleu Intense","p":1106.0,"u":"/fiche/PB00702832.html"}]},
+          {"id":"fnac","status":"refused","age":0,"url":"https://www.fnac.com/","items":[]}]}
+        """#
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let answers = ServerPrices.answers(json: Data(json.utf8), now: now)
+        XCTAssertEqual(answers.count, 2)
+        let ldlc = try XCTUnwrap(answers["ldlc"])
+        XCTAssertEqual(ldlc.status, "ok")
+        XCTAssertEqual(ldlc.read, now.addingTimeInterval(-600))
+        XCTAssertEqual(ldlc.listings.map(\.cents), [113_500, 110_600])
+        XCTAssertEqual(ldlc.listings[1].url?.absoluteString, "https://www.ldlc.com/fiche/PB00702832.html")
+        XCTAssertEqual(answers["fnac"]?.status, "refused")
+        XCTAssertEqual(answers["fnac"]?.listings, [])
+        XCTAssertTrue(ServerPrices.answers(json: Data("oops".utf8)).isEmpty)
+        // What the server read goes through the same choice as what the phone reads.
+        let choice = try reader("iPhone 17 Pro Max 256 Go", colour: "silver").choose(from: ldlc.listings)
+        XCTAssertEqual(choice?.listing.cents, 113_500)
+    }
 }

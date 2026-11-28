@@ -105,6 +105,8 @@ struct Strings {
     let liveCount: String
     let liveToggle: String
     let liveFooter: String
+    let serverToggle: String
+    let serverFooter: String
     let realPricesNote: String
     let storesOnline: String
     let storesHint: String
@@ -140,8 +142,7 @@ struct Strings {
     let maxAgeTitle: String
     let age30: String
     let age90: String
-    let age365: String
-    let ageAll: String
+    let age180: String
     let refresh: String
     let refreshing: String
     let autoRefresh: String
@@ -294,6 +295,8 @@ struct Strings {
         liveCount: "%d boutiques comparées",
         liveToggle: "Lire les prix dans les boutiques",
         liveFooter: "PRIXIO ouvre la recherche de chaque boutique sur votre iPhone et y lit le prix de l'annonce qui correspond. Certaines boutiques refusent : leur prix reste à voir en les ouvrant.",
+        serverToggle: "Compléter avec le serveur PRIXIO",
+        serverFooter: "Le serveur PRIXIO lit aussi les boutiques qui lui répondent, pour celles que votre iPhone n'a pas pu lire : votre recherche lui est envoyée, sans compte ni identifiant.",
         realPricesNote: "Aucun prix n'est inventé : PRIXIO affiche les prix lus à l'instant sur les sites des boutiques, les prix relevés en magasin (Open Prices) et ceux que vous notez. Chaque prix porte sa date : vérifiez-le sur le site avant d'acheter.",
         storesOnline: "Boutiques en ligne",
         storesHint: "PRIXIO lit dans chaque boutique le prix de l'annonce qui correspond. Touchez une boutique pour ouvrir l'annonce.",
@@ -303,7 +306,7 @@ struct Strings {
         pageNoted: "Prix noté",
         openTitle: "Prix relevés",
         openLoading: "Recherche des prix relevés…",
-        openEmpty: "Aucun prix relevé pour ce produit pour l'instant.",
+        openEmpty: "Aucun prix relevé pour ce produit depuis moins de 6 mois.",
         openFailed: "Open Prices ne répond pas.",
         retry: "Réessayer",
         openBest: "Meilleur prix relevé",
@@ -329,8 +332,7 @@ struct Strings {
         maxAgeTitle: "Relevés de moins de",
         age30: "1 mois",
         age90: "3 mois",
-        age365: "1 an",
-        ageAll: "Tous",
+        age180: "6 mois",
         refresh: "Actualiser",
         refreshing: "Actualisation %d/%d…",
         autoRefresh: "Actualiser mes prix notés",
@@ -476,6 +478,8 @@ struct Strings {
         liveCount: "%d stores compared",
         liveToggle: "Read the prices in the stores",
         liveFooter: "PRIXIO opens each store's search on your iPhone and reads the price of the matching listing there. Some stores refuse: their price stays to be seen by opening them.",
+        serverToggle: "Fill in with the PRIXIO server",
+        serverFooter: "The PRIXIO server also reads the stores that answer it, for those your iPhone could not read: your search is sent to it, with no account and no identifier.",
         realPricesNote: "No price is made up: PRIXIO shows the prices read a moment ago on the stores' sites, the prices seen in stores (Open Prices) and those you note. Each price carries its date: check it on the site before you buy.",
         storesOnline: "Online stores",
         storesHint: "PRIXIO reads in each store the price of the matching listing. Tap a store to open the listing.",
@@ -485,7 +489,7 @@ struct Strings {
         pageNoted: "Price noted",
         openTitle: "Prices seen",
         openLoading: "Looking for prices seen in stores…",
-        openEmpty: "No price seen for this product yet.",
+        openEmpty: "No price seen for this product in the last 6 months.",
         openFailed: "Open Prices does not answer.",
         retry: "Retry",
         openBest: "Best price seen",
@@ -511,8 +515,7 @@ struct Strings {
         maxAgeTitle: "Prices seen in the last",
         age30: "month",
         age90: "3 months",
-        age365: "year",
-        ageAll: "All",
+        age180: "6 months",
         refresh: "Refresh",
         refreshing: "Refreshing %d/%d…",
         autoRefresh: "Refresh my noted prices",
@@ -658,6 +661,8 @@ struct Strings {
         liveCount: "%d tiendas comparadas",
         liveToggle: "Leer los precios en las tiendas",
         liveFooter: "PRIXIO abre la búsqueda de cada tienda en tu iPhone y lee allí el precio del anuncio que corresponde. Algunas tiendas se niegan: su precio queda por ver abriéndolas.",
+        serverToggle: "Completar con el servidor de PRIXIO",
+        serverFooter: "El servidor de PRIXIO también lee las tiendas que le responden, para las que tu iPhone no pudo leer: tu búsqueda se le envía, sin cuenta ni identificador.",
         realPricesNote: "No se inventa ningún precio: PRIXIO muestra los precios leídos hace un momento en los sitios de las tiendas, los vistos en tiendas (Open Prices) y los que anotas. Cada precio lleva su fecha: compruébalo en el sitio antes de comprar.",
         storesOnline: "Tiendas en línea",
         storesHint: "PRIXIO lee en cada tienda el precio del anuncio que corresponde. Toca una tienda para abrir el anuncio.",
@@ -667,7 +672,7 @@ struct Strings {
         pageNoted: "Precio anotado",
         openTitle: "Precios vistos",
         openLoading: "Buscando precios vistos en tiendas…",
-        openEmpty: "Aún no hay precios vistos para este producto.",
+        openEmpty: "Ningún precio visto para este producto en los últimos 6 meses.",
         openFailed: "Open Prices no responde.",
         retry: "Reintentar",
         openBest: "Mejor precio visto",
@@ -693,8 +698,7 @@ struct Strings {
         maxAgeTitle: "Precios de menos de",
         age30: "1 mes",
         age90: "3 meses",
-        age365: "1 año",
-        ageAll: "Todos",
+        age180: "6 meses",
         refresh: "Actualizar",
         refreshing: "Actualizando %d/%d…",
         autoRefresh: "Actualizar mis precios anotados",

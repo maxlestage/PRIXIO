@@ -11,8 +11,7 @@ extension OpenPrice {
         let text = days <= 30
             ? day.formatted(.relative(presentation: .named))
             : day.formatted(.dateTime.month(.abbreviated).year())
-        let limit = Prefs.maxAgeDays
-        return (text, days > (limit > 0 ? limit : 90))
+        return (text, days > Prefs.maxAgeDays)
     }
 }
 
@@ -66,7 +65,8 @@ private struct OpenPriceRow: View {
 /// whose name has the words asked.
 ///
 /// Recent prices only, the most recent first: what is older than the age chosen in the
-/// settings is said to be old, and shown only when asked.
+/// settings is said to be old, and shown only when asked. A price seen more than six
+/// months ago is never shown.
 struct OpenPricesSection: View {
     let engine: Engine
     let understanding: Understanding
@@ -91,8 +91,7 @@ struct OpenPricesSection: View {
 
     /// The prices of a record that are recent enough, or all of them when asked.
     private func shown(_ summary: OpenSummary) -> OpenSummary? {
-        guard maxAge > 0, !showOld else { return summary }
-        return summary.since(OpenSummary.day(maxAge))
+        showOld ? summary : summary.since(OpenSummary.day(Prefs.age(maxAge)))
     }
 
     /// The variant chosen first, then the most recently seen, then the cheapest.
@@ -451,6 +450,8 @@ struct OpenPricesSection: View {
     private func load() async {
         phase = .loading
         showOld = false
+        // What was seen more than six months ago is left out for good.
+        let sixMonthsAgo = OpenSummary.day(Prefs.oldest)
         let open = OpenPrices()
         let loaded: Phase
         if let product {
@@ -458,7 +459,7 @@ struct OpenPricesSection: View {
                 phase = .failed
                 return
             }
-            loaded = .offers(offers)
+            loaded = .offers(offers.compactMap { $0.since(sixMonthsAgo) })
         } else {
             let matches = await open.matches(for: understanding)
             var summary: OpenSummary?
@@ -467,7 +468,7 @@ struct OpenPricesSection: View {
                     phase = .failed
                     return
                 }
-                summary = OpenSummary(prices: prices)
+                summary = OpenSummary(prices: prices)?.since(sixMonthsAgo)
             }
             loaded = .matches(matches, summary)
         }
@@ -485,6 +486,8 @@ struct OpenProductView: View {
     @AppStorage(Prefs.maxAge) private var maxAge = 90
     @State private var summary: OpenSummary?
     @State private var failed = false
+    /// Open Prices answered: nothing was seen in six months.
+    @State private var nothingRecent = false
     @State private var cheapestFirst = false
     private let t = Strings.current
 
@@ -499,7 +502,7 @@ struct OpenProductView: View {
                 }
                 if let summary {
                     // The figures are those of the recent prices, when there are some.
-                    let recent: OpenSummary? = maxAge > 0 ? summary.since(OpenSummary.day(maxAge)) : summary
+                    let recent = summary.since(OpenSummary.day(Prefs.age(maxAge)))
                     let counted = recent ?? summary
                     stats(counted, old: recent == nil)
                     if summary.history.count >= 2 { chart(summary) }
@@ -516,6 +519,8 @@ struct OpenProductView: View {
                             OpenPriceRow(price: price, best: price.id == counted.best?.id)
                         }
                     }
+                } else if nothingRecent {
+                    Label(t.openEmpty, systemImage: "clock.badge.xmark").card()
                 } else if failed {
                     Label(t.openFailed, systemImage: "wifi.exclamationmark").card()
                 } else {
@@ -541,8 +546,10 @@ struct OpenProductView: View {
             if let loaded {
                 summary = loaded
             } else if let prices = try? await OpenPrices().prices(for: product) {
-                withAnimation(.spring(duration: 0.5)) { summary = OpenSummary(prices: prices) }
-                failed = summary == nil
+                // Nothing seen more than six months ago.
+                let recent = OpenSummary(prices: prices)?.since(OpenSummary.day(Prefs.oldest))
+                withAnimation(.spring(duration: 0.5)) { summary = recent }
+                nothingRecent = recent == nil
             } else {
                 failed = true
             }

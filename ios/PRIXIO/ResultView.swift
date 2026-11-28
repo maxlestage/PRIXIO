@@ -14,6 +14,7 @@ struct ResultView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
     @AppStorage(Prefs.livePrices) private var livePrices = true
+    @AppStorage(Prefs.serverPrices) private var serverPrices = true
     @AppStorage(Prefs.includeUsed) private var includeUsed = false
     @AppStorage(Prefs.openInApp) private var openInApp = true
     @AppStorage(Prefs.askPrice) private var askPrice = true
@@ -119,7 +120,7 @@ struct ResultView: View {
 
     /// What starts a new reading of the stores.
     private var scanID: String {
-        "\(key)|\(includeUsed)|\(hiddenMerchants)|\(livePrices)"
+        "\(key)|\(includeUsed)|\(hiddenMerchants)|\(livePrices)|\(serverPrices)"
     }
 
     private func scan(force: Bool = false) async {
@@ -127,7 +128,7 @@ struct ResultView: View {
             await scanner.scan(
                 search: search, query: searchQuery, merchants: relevant,
                 engine: engine, understanding: understanding, product: product, storage: storage, colour: colour,
-                store: store, force: force
+                store: store, askServer: serverPrices, force: force
             )
         }
         guard autoRefresh || force, !Task.isCancelled else { return }

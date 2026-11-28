@@ -12,6 +12,7 @@ use std::sync::Arc;
 use paquets::prelude::*;
 
 use crate::i18n::{Lang, pick_lang};
+use crate::prices::{self, Prices};
 use crate::routes::{self, Page as PageKind, Route, base, link};
 
 /// The colour behind the pages, also the colour of the installed app.
@@ -176,6 +177,67 @@ fn robots(site: &Site, req: &Request) -> Response {
         ))
 }
 
+/// `%C3%A9` and `+` as the characters they stand for.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let hex = |byte: u8| char::from(byte).to_digit(16).map(|digit| digit as u8);
+        match bytes[at] {
+            b'+' => out.push(b' '),
+            b'%' if at + 2 < bytes.len() => match (hex(bytes[at + 1]), hex(bytes[at + 2])) {
+                (Some(high), Some(low)) => {
+                    out.push(high * 16 + low);
+                    at += 2;
+                }
+                _ => out.push(b'%'),
+            },
+            byte => out.push(byte),
+        }
+        at += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The value of `name` in the query string of a request.
+fn parameter(req: &Request, name: &str) -> Option<String> {
+    req.uri().query()?.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == name).then(|| decode(value))
+    })
+}
+
+fn json(status: u16, value: &serde_json::Value) -> Response {
+    Response::new()
+        .status(status)
+        .header("content-type", "application/json; charset=utf-8")
+        .header("cache-control", "no-store")
+        .send(value.to_string())
+}
+
+/// `GET /api/prices?q=iphone+17+pro+max&stores=ldlc,leclerc`: what those stores list
+/// for the request, for the iOS app (see [`crate::prices`]).
+async fn prices_api(prices: Arc<Prices>, req: Request) -> Response {
+    let query = parameter(&req, "q")
+        .map(|q| prices::normalize(&q))
+        .unwrap_or_default();
+    let stores = parameter(&req, "stores").unwrap_or_default();
+    let ids: Vec<&str> = stores
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect();
+    if query.chars().count() < 2 || ids.is_empty() {
+        return json(
+            400,
+            &serde_json::json!({ "error": "q (a request) and stores (their names, with commas) are needed" }),
+        );
+    }
+    let answers = prices.search(&query, &ids).await;
+    json(200, &prices::to_json(&query, &answers))
+}
+
 /// Routes a handler that only needs the site and the request.
 fn route(app: &mut App, path: &str, site: &Arc<Site>, handler: fn(&Site, &Request) -> Response) {
     let site = site.clone();
@@ -202,6 +264,10 @@ pub fn app(site: Arc<Site>) -> App {
                 .send((image.bytes)())
         });
     }
+    let reader = Arc::new(Prices::new());
+    app.get("/api/prices", move |req: Request| {
+        prices_api(reader.clone(), req)
+    });
     for path in ["/:lang", "/:lang/:page"] {
         route(&mut app, path, &site, page);
     }
