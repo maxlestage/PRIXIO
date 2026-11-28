@@ -239,4 +239,12 @@ async fn the_prices_api_needs_a_request_and_stores() {
         text.contains("\"query\":\"café moulu\"") && text.contains("\"stores\":[]"),
         "{text}"
     );
+    // A product page is read only on a store's own site: no other address is asked.
+    for path in [
+        "/api/product",
+        "/api/product?url=https%3A%2F%2Fevil.example%2F",
+        "/api/product?url=http%3A%2F%2F127.0.0.1%2F",
+    ] {
+        assert_eq!(client.get(path).await.status(), 400, "{path}");
+    }
 }

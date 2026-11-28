@@ -21,6 +21,24 @@ public struct ListingChoice: Hashable, Sendable {
     public let count: Int
 }
 
+/// What the page of one product says: its name, its price, and, when the page declares
+/// them, whether it is in stock, what its delivery costs and who sells it.
+public struct ProductPage: Hashable, Sendable {
+    public let title: String
+    public let cents: Int
+    public let available: Bool?
+    public let shippingCents: Int?
+    public let seller: String
+
+    public init(title: String, cents: Int, available: Bool? = nil, shippingCents: Int? = nil, seller: String = "") {
+        self.title = title
+        self.cents = cents
+        self.available = available
+        self.shippingCents = shippingCents
+        self.seller = seller
+    }
+}
+
 /// Reads the listings of a store's page with the models, and keeps the one that is the
 /// product asked: the very product, the storage and the colour chosen, new unless asked
 /// otherwise, and not an accessory made for it.
@@ -116,20 +134,64 @@ public final class ListingReader {
         return sold.isEmpty ? read : nil
     }
 
-    /// The listing to show for a store: the variant asked before a variant not stated,
-    /// before another colour; among those, the cheapest that is not far under the others
-    /// (a price far under is something else, whatever its title).
-    public func choose(from listings: [Listing], anyCondition: Bool = false) -> ListingChoice? {
+    /// The listings that are the product asked, the best first (three at most): the
+    /// variant asked before a variant not stated, before another colour; among those,
+    /// the cheapest that is not far under the others (a price far under is something
+    /// else, whatever its title).
+    public func candidates(from listings: [Listing], anyCondition: Bool = false) -> [ListingChoice] {
         var kept: [(listing: Listing, relation: Relation)] = []
         var seen: Set<Listing> = []
         for listing in listings where seen.insert(listing).inserted {
             if let relation = relation(of: listing, anyCondition: anyCondition) { kept.append((listing, relation)) }
         }
-        guard let top = kept.map(\.relation).max() else { return nil }
-        let tier = kept.filter { $0.relation == top }.map(\.listing).sorted { ($0.cents, $0.title) < ($1.cents, $1.title) }
-        let median = tier[tier.count / 2].cents
-        guard let best = tier.first(where: { $0.cents * 2 >= median }) else { return nil }
-        return ListingChoice(listing: best, relation: top, count: kept.count)
+        var choices: [ListingChoice] = []
+        for relation in [Relation.exact, .unspecified, .otherColour] {
+            let tier = kept.filter { $0.relation == relation }.map(\.listing).sorted { ($0.cents, $0.title) < ($1.cents, $1.title) }
+            guard !tier.isEmpty else { continue }
+            let median = tier[tier.count / 2].cents
+            for listing in tier where listing.cents * 2 >= median {
+                choices.append(ListingChoice(listing: listing, relation: relation, count: kept.count))
+            }
+        }
+        return Array(choices.prefix(3))
+    }
+
+    /// The listing to show for a store: the first of its candidates.
+    public func choose(from listings: [Listing], anyCondition: Bool = false) -> ListingChoice? {
+        candidates(from: listings, anyCondition: anyCondition).first
+    }
+
+    /// What stays of a listing once the page of its product is read. `nil` when the
+    /// page says it is something else: refurbished when new is asked ("… · Reconditionné",
+    /// which the list did not say), another product, another storage, or a price that
+    /// has nothing to do with the one listed. Else the listing at the price of its page.
+    public func confirm(_ choice: ListingChoice, with page: ProductPage, anyCondition: Bool = false) -> ListingChoice? {
+        guard page.cents * 2 >= choice.listing.cents, page.cents <= choice.listing.cents * 2 else { return nil }
+        var relation = choice.relation
+        if !page.title.isEmpty {
+            let read = reading(page.title)
+            if !anyCondition, condition == nil || condition == .new,
+               let said = read.understanding.condition, said != .new {
+                return nil
+            }
+            if let product, let named = read.product {
+                guard named.id == product.id else { return nil }
+                let said = self.storage(of: page.title, product: product, read: read.storage)
+                if let storage, let said, said != storage { return nil }
+                if let colour, let other = read.colour, other != colour { relation = min(relation, .otherColour) }
+            }
+        }
+        let listing = Listing(title: choice.listing.title, cents: page.cents, url: choice.listing.url)
+        return ListingChoice(listing: listing, relation: relation, count: choice.count)
+    }
+
+    /// The next page of the list, when the page's script found one.
+    public static func next(json: String) -> URL? {
+        let answer = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        guard let next = answer?["next"] as? String, !next.isEmpty, let url = URL(string: next),
+              url.scheme == "https" || url.scheme == "http"
+        else { return nil }
+        return url
     }
 
     /// The listings a page's script answered with:

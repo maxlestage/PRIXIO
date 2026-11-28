@@ -12,6 +12,25 @@ struct LivePrice: Equatable {
     /// How the listing stands to the variant asked.
     let relation: Relation
     let date: Date
+    /// Whether the page of the product was read and said the same thing.
+    var confirmed = false
+    /// What that page says of the stock and of the delivery, when it says it.
+    var available: Bool?
+    var shippingCents: Int?
+    var seller = ""
+
+    /// A listing kept, as its list gave it or as the page of its product confirmed it.
+    init(_ choice: ListingChoice, page: ProductPage? = nil, fallback: URL?, date: Date) {
+        cents = choice.listing.cents
+        title = choice.listing.title
+        url = choice.listing.url ?? fallback
+        relation = choice.relation
+        self.date = date
+        confirmed = page != nil
+        available = page?.available
+        shippingCents = page?.shippingCents
+        seller = page?.seller ?? ""
+    }
 }
 
 /// Web views nobody looks at: in the window, so that pages run as they do on screen,
@@ -63,9 +82,12 @@ enum Offscreen {
 /// the phone, as a tap on the store does, reads the listings and their prices there, and
 /// keeps the listing the models know to be the product asked.
 ///
-/// One page per store and per search, three stores at a time, kept half an hour. A store
-/// that answers with a check ("are you a robot?") is left alone: its price stays to be
-/// seen by opening it, unless the PRIXIO server (`ServerPrices`) could read it.
+/// For each store: the first pages of its results (three at most, and only while the
+/// product asked is not found), then the page of the product kept, which confirms the
+/// price and says what the list does not (refurbished, out of stock, the delivery).
+/// Three stores at a time, each read kept half an hour. A store that answers with a
+/// check ("are you a robot?") is left alone: its price stays to be seen by opening it,
+/// unless the PRIXIO server (`ServerPrices`) could read it.
 @MainActor
 @Observable
 final class PriceScanner {
@@ -166,7 +188,7 @@ final class PriceScanner {
                 guard !Task.isCancelled else { return }
                 run.server = answers
                 for merchant in line where self.state(key, merchant) == .nothing || self.state(key, merchant) == .refused {
-                    self.fill(merchant, run)
+                    await self.fill(merchant, run)
                 }
             })
         }
@@ -195,7 +217,7 @@ final class PriceScanner {
                 states[run.key, default: [:]][merchant.id] = outcome
                 pending[run.key] = max((pending[run.key] ?? 1) - 1, 0)
             }
-            if outcome == .nothing || outcome == .refused { fill(merchant, run) }
+            if outcome == .nothing || outcome == .refused { await fill(merchant, run) }
             readAt["\(run.key)|\(merchant.id)"] = .now
             if case .found(let price) = outcome { keep(price, merchant, run) }
         }
@@ -209,57 +231,120 @@ final class PriceScanner {
     }
 
     /// Where the phone read nothing in a store, the listing the server read there, if
-    /// the models know one to be the product asked.
-    private func fill(_ merchant: Merchant, _ run: Run) {
-        guard let answer = run.server[merchant.id],
-              let choice = run.reader.choose(from: answer.listings, anyCondition: merchant.kind == .refurbished)
-        else { return }
-        let price = LivePrice(
-            cents: choice.listing.cents, title: choice.listing.title,
-            url: choice.listing.url ?? merchant.searchURL(for: run.query), relation: choice.relation, date: answer.read
-        )
-        withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
-            states[run.key, default: [:]][merchant.id] = .found(price)
+    /// the models know one to be the product asked and its page, read by the server
+    /// too, does not say otherwise.
+    private func fill(_ merchant: Merchant, _ run: Run) async {
+        guard let answer = run.server[merchant.id] else { return }
+        let anyCondition = merchant.kind == .refurbished
+        var kept: LivePrice?
+        for choice in run.reader.candidates(from: answer.listings, anyCondition: anyCondition) {
+            let fallback = merchant.searchURL(for: run.query)
+            guard let url = choice.listing.url, let page = await ServerPrices().product(at: url) else {
+                // Its page could not be read: the listing stands as the list gave it.
+                kept = LivePrice(choice, fallback: fallback, date: answer.read)
+                break
+            }
+            guard !Task.isCancelled else { return }
+            if let confirmed = run.reader.confirm(choice, with: page, anyCondition: anyCondition) {
+                kept = LivePrice(confirmed, page: page, fallback: fallback, date: .now)
+                break
+            }
         }
-        keep(price, merchant, run)
+        // The phone may have read the store meanwhile: what it read stands.
+        guard let kept, !Task.isCancelled, price(run.key, merchant) == nil else { return }
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+            states[run.key, default: [:]][merchant.id] = .found(kept)
+        }
+        keep(kept, merchant, run)
     }
 
-    /// Opens the store's search for the request and reads it, for sixteen seconds at
-    /// most. `nil` when the reading was called off.
-    private func read(_ merchant: Merchant, _ run: Run, in view: WKWebView) async -> State? {
-        guard let url = merchant.searchURL(for: run.query) else { return .nothing }
-        view.load(URLRequest(url: url))
-        let anyCondition = merchant.kind == .refurbished
-        var best: ListingChoice?
+    /// The listings of the page shown, read for a few seconds while they come, and the
+    /// next page of the list. `nil` when the reading was called off.
+    private func listings(in view: WKWebView, seconds: Int, enough: ([Listing]) -> Bool) async -> (listings: [Listing], refused: Bool, next: URL?)? {
+        var listings: [Listing] = []
         var refused = false
+        var next: URL?
         var looksAfterLoad = 0
         var looksAfterFound = 0
-        for second in 1...16 {
+        for second in 1...seconds {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return nil }
             // A page that never finishes loading is read anyway after a few seconds.
             guard !view.isLoading || second >= 4 else { continue }
             let answer = await Offscreen.evaluate(Self.script, in: view)
-            var listings = ListingReader.listings(json: answer, base: view.url)
+            listings = ListingReader.listings(json: answer, base: view.url)
             refused = ListingReader.refused(json: answer)
+            next = ListingReader.next(json: answer)
             // A precise request may lead to the product's own page.
             if listings.isEmpty, let single = PagePrice(json: await Offscreen.evaluate(PagePrice.script, in: view)) {
                 listings = [Listing(title: single.name, cents: single.cents, url: view.url)]
             }
-            if let choice = run.reader.choose(from: listings, anyCondition: anyCondition) {
-                best = choice
-                looksAfterFound += 1
-            }
+            if enough(listings) { looksAfterFound += 1 }
             if !view.isLoading { looksAfterLoad += 1 }
             // Listings keep coming for a moment: two more looks, then the page is read.
             if looksAfterFound >= 3 || looksAfterLoad >= 5 { break }
         }
-        guard !Task.isCancelled else { return nil }
-        if let best {
-            return .found(LivePrice(
-                cents: best.listing.cents, title: best.listing.title,
-                url: best.listing.url ?? view.url, relation: best.relation, date: .now
-            ))
+        return (listings, refused, next)
+    }
+
+    /// What the page of a product declares, once it is loaded: ten seconds at most.
+    private func product(at url: URL, in view: WKWebView) async -> ProductPage? {
+        view.load(URLRequest(url: url))
+        var looks = 0
+        for second in 1...10 {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return nil }
+            guard !view.isLoading || second >= 4 else { continue }
+            if let page = PagePrice(json: await Offscreen.evaluate(PagePrice.script, in: view)) {
+                return ProductPage(
+                    title: page.name, cents: page.cents, available: page.available,
+                    shippingCents: page.shippingCents, seller: page.seller
+                )
+            }
+            looks += 1
+            if looks >= 4 { break }
+        }
+        return nil
+    }
+
+    /// Reads a store for the request: its results, page after page while the product is
+    /// not found, then the page of the product kept. `nil` when the reading was called off.
+    private func read(_ merchant: Merchant, _ run: Run, in view: WKWebView) async -> State? {
+        guard let search = merchant.searchURL(for: run.query) else { return .nothing }
+        let anyCondition = merchant.kind == .refurbished
+        var all: [Listing] = []
+        var refused = false
+        var page: URL? = search
+        var pages = 0
+        while let url = page, pages < 3 {
+            view.load(URLRequest(url: url))
+            let known = all
+            let shown = await self.listings(in: view, seconds: pages == 0 ? 16 : 10) { found in
+                run.reader.choose(from: known + found, anyCondition: anyCondition) != nil
+            }
+            guard let shown else { return nil }
+            pages += 1
+            if pages == 1 { refused = shown.refused }
+            let before = all.count
+            for listing in shown.listings where !all.contains(listing) { all.append(listing) }
+            // The product asked is there, or the list brings nothing more: no next page.
+            if run.reader.choose(from: all, anyCondition: anyCondition)?.relation == .exact || all.count == before { break }
+            page = shown.next
+        }
+        // The page of each candidate, best first: the first one it does not contradict.
+        for choice in run.reader.candidates(from: all, anyCondition: anyCondition) {
+            guard let url = choice.listing.url, url != search, url != view.url || pages > 1 else {
+                return .found(LivePrice(choice, fallback: search, date: .now))
+            }
+            let declared = await self.product(at: url, in: view)
+            guard !Task.isCancelled else { return nil }
+            guard let declared else {
+                // Its page declares no price: the listing stands as the list gave it.
+                return .found(LivePrice(choice, fallback: search, date: .now))
+            }
+            if let confirmed = run.reader.confirm(choice, with: declared, anyCondition: anyCondition) {
+                return .found(LivePrice(confirmed, page: declared, fallback: search, date: .now))
+            }
         }
         return refused ? .refused : .nothing
     }
@@ -270,7 +355,8 @@ extension PriceScanner {
     /// products, as JSON-LD or on the elements), then what it shows (each price in euros
     /// with the title of the card it is in). Crossed-out prices, prices per month or per
     /// kilo, savings and fees are left out; in a card with several prices, the one
-    /// written largest is kept. Answers `{"items":[{"t":…,"p":…,"u":…}],"blocked":…}`.
+    /// written largest is kept. Also finds the next page of the list. Answers
+    /// `{"items":[{"t":…,"p":…,"u":…}],"blocked":…,"next":…}`.
     static let script = #"""
     (function () {
       var items = [], seen = {};
@@ -477,10 +563,59 @@ extension PriceScanner {
       });
       cards.forEach(function (card) { add(card.title, card.price, card.link); });
 
+      // The next page of the list: what the page declares, a link named "next", or, among
+      // the numbered links of a pagination, the one after the page shown. Same site only.
+      function nextPage() {
+        function keep(link) {
+          try {
+            var url = new URL(link, location.href);
+            return url.host === location.host && url.href !== location.href && /^https?:$/.test(url.protocol) ? url.href : "";
+          } catch (error) { return ""; }
+        }
+        var i, declared = document.querySelectorAll('link[rel~="next" i][href], a[rel~="next" i][href]');
+        for (i = 0; i < declared.length; i++) {
+          var found = keep(declared[i].getAttribute("href"));
+          if (found) return found;
+        }
+        function paged(element) {
+          for (var n = element.parentElement, depth = 0; n && depth < 6; n = n.parentElement, depth++) {
+            var names = [classes(n), n.id || "", n.getAttribute("data-testid") || "", n.getAttribute("aria-label") || ""].join(" ");
+            if (/pagin/i.test(names)) return true;
+          }
+          return false;
+        }
+        var links = [], all = document.querySelectorAll("a[href]");
+        for (i = 0; i < all.length; i++) if (paged(all[i])) links.push(all[i]);
+        for (i = 0; i < links.length; i++) {
+          var texts = [links[i].getAttribute("aria-label"), links[i].getAttribute("title"), links[i].textContent];
+          for (var t = 0; t < texts.length; t++) {
+            if (texts[t] && /^(page\s)?suivante?(\s|$)|^next(\s|$)|page suivante|next page|^[›»>]+$/i.test(clean(texts[t]))) {
+              var named = keep(links[i].getAttribute("href"));
+              if (named) return named;
+            }
+          }
+        }
+        var shownPage = 1, marked = document.querySelectorAll("[aria-current], [class]");
+        for (i = 0; i < marked.length; i++) {
+          if ((marked[i].hasAttribute("aria-current") || /current|active|selected/i.test(classes(marked[i]))) &&
+              /^\d+$/.test(clean(marked[i].textContent)) && paged(marked[i])) {
+            shownPage = parseInt(clean(marked[i].textContent), 10);
+            break;
+          }
+        }
+        for (i = 0; i < links.length; i++) {
+          if (clean(links[i].textContent) === String(shownPage + 1)) {
+            var numbered = keep(links[i].getAttribute("href"));
+            if (numbered) return numbered;
+          }
+        }
+        return "";
+      }
+
       var words = clean((document.title || "") + " " + (document.body ? (document.body.textContent || "").slice(0, 2500) : ""));
       var blocked = items.length === 0 && words.length < 2600 &&
         /captcha|robot|access denied|acc[èe]s refus|unusual traffic|pardon our interruption|are you human|v[ée]rifi(er|ez|cation)|blocked|bloqu[ée]/i.test(words);
-      return JSON.stringify({ items: items, blocked: blocked });
+      return JSON.stringify({ items: items, blocked: blocked, next: nextPage() });
     })()
     """#
 }

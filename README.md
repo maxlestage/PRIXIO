@@ -135,16 +135,28 @@ Aucun prix n'est inventé, et aucun prix vu il y a plus de six mois n'est affich
 l'app affiche viennent de quatre endroits :
 
 - **Les sites des boutiques**, lus sur l'iPhone : l'app ouvre la recherche de chaque
-  boutique, y lit les annonces et leurs prix, et ne garde que l'annonce que les modèles
-  reconnaissent comme le produit demandé (même modèle, même capacité, ni accessoire ni
-  reconditionné). Une page par boutique et par recherche, gardée une demi-heure ; une
-  boutique qui refuse d'être lue reste à ouvrir.
-- **Le serveur PRIXIO** (`src/prices/`, en Rust, avec le site) : `GET /api/prices?q=…&stores=…`
-  lit la recherche des boutiques qui lui répondent, pour celles que l'iPhone n'a pas pu lire.
-  Il dit qui il est (`User-Agent: PRIXIO/…`), ne demande qu'une page par boutique et par
-  recherche, la garde une demi-heure, et laisse tranquille six heures une boutique qui
-  refuse : rien n'y contourne un refus. En ligne de commande :
-  `cargo run -- prices "iphone 17 pro max 256 go" ldlc leclerc`.
+  boutique, lit ses pages de résultats (trois au plus, tant que le produit n'est pas trouvé)
+  et ne garde que l'annonce que les modèles reconnaissent comme le produit demandé (même
+  modèle, même capacité, ni accessoire ni reconditionné). Elle lit ensuite la fiche de ce
+  produit, qui confirme le prix et dit ce que la liste ne dit pas : reconditionné, rupture
+  de stock, livraison, vendeur. Chaque lecture est gardée une demi-heure ; une boutique qui
+  refuse d'être lue reste à ouvrir.
+- **Le serveur PRIXIO** (`src/prices/`, en Rust, avec le site) lit pour les boutiques qui lui
+  répondent ce que l'iPhone n'a pas pu lire :
+  - `GET /api/prices?q=…&stores=…&pages=3` : les annonces et leurs prix, sur les premières
+    pages de résultats de chaque boutique ;
+  - `GET /api/product?url=…` : la fiche d'un produit d'une de ces boutiques (prix, stock,
+    livraison, vendeur, code-barres, note).
+
+  Il dit qui il est (`User-Agent: PRIXIO/…`), ne lit que sur demande d'une recherche, une
+  page à la fois par boutique, deux secondes d'écart, garde chaque réponse une demi-heure et
+  laisse tranquille six heures une boutique qui refuse : rien n'y contourne un refus, et ce
+  n'est pas un aspirateur de catalogues. En ligne de commande :
+
+  ```sh
+  cargo run -- prices "iphone 17 pro max 256 go" --pages 3 ldlc leclerc   # --json pour du JSON
+  cargo run -- product https://www.ldlc.com/fiche/PB00702830.html
+  ```
 - **[Open Prices](https://prices.openfoodfacts.org)**, la base ouverte (licence ODbL) des prix
   relevés en magasin par la communauté Open Food Facts : chaque prix porte son magasin, sa
   ville et sa date, les plus récents d'abord.

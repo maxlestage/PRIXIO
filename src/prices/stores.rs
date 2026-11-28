@@ -142,6 +142,32 @@ pub fn find(id: &str) -> Option<&'static Store> {
     STORES.iter().find(|store| store.id == id)
 }
 
+/// `www.ldlc.com` of `https://www.ldlc.com/fiche/1.html`, in lower case.
+fn host(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    (!host.is_empty() && !host.contains(['@', ':'])).then(|| host.to_lowercase())
+}
+
+/// The store a page belongs to: its site, or a part of its site (`fr.` for `www.`).
+/// `None` for any other address: only the stores' own pages are read.
+pub fn of_page(url: &str) -> Option<&'static Store> {
+    let host = host(url)?;
+    STORES.iter().find(|store| {
+        let site = host_of(store.template);
+        let site = site
+            .strip_prefix("www.")
+            .or_else(|| site.strip_prefix("fr."))
+            .unwrap_or(site);
+        host == site || host.ends_with(&format!(".{site}"))
+    })
+}
+
+fn host_of(template: &'static str) -> &'static str {
+    let rest = template.strip_prefix("https://").unwrap_or(template);
+    rest.split(['/', '?']).next().unwrap_or("")
+}
+
 impl Store {
     /// The store's search page for `query`; `None` when the request has no word.
     pub fn search_url(&self, query: &str) -> Option<String> {
@@ -191,6 +217,22 @@ mod tests {
             Some("https://www.apple.com/fr/search/iphone-17?src=globalnav")
         );
         assert_eq!(url("ldlc", "   "), None);
+        // A page is read only on a store's own site.
+        let store = |url: &str| of_page(url).map(|store| store.id);
+        assert_eq!(
+            store("https://www.ldlc.com/fiche/PB00702830.html"),
+            Some("ldlc")
+        );
+        assert_eq!(store("https://secure.e.leclerc/fp/x"), Some("leclerc"));
+        assert_eq!(
+            store("https://www.aliexpress.com/item/1.html"),
+            Some("aliexpress")
+        );
+        assert_eq!(store("https://ldlc.com.evil.example/fiche"), None);
+        assert_eq!(store("https://evil.example/?u=https://www.ldlc.com/"), None);
+        assert_eq!(store("http://www.ldlc.com/fiche"), None);
+        assert_eq!(store("https://user@www.ldlc.com/"), None);
+        assert_eq!(store("https://localhost:8080/"), None);
         assert!(find("leboncoin").is_none());
         // Every store is named once, and its search is on its own site, over HTTPS.
         for (index, store) in STORES.iter().enumerate() {

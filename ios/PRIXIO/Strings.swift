@@ -102,6 +102,10 @@ struct Strings {
     let liveReadOn: String
     let liveNothing: String
     let liveRefused: String
+    let liveUnavailable: String
+    let liveUnconfirmed: String
+    let liveSoldBy: String
+    let liveShipping: String
     let liveCount: String
     let liveToggle: String
     let liveFooter: String
@@ -292,14 +296,18 @@ struct Strings {
         liveReadOn: "Lu sur le site %@",
         liveNothing: "Prix non lu : ouvrez la boutique",
         liveRefused: "Lecture refusée par le site : ouvrez-le",
+        liveUnavailable: "Indisponible",
+        liveUnconfirmed: "À vérifier sur le site",
+        liveSoldBy: "vendu par %@",
+        liveShipping: "+ %@ de livraison",
         liveCount: "%d boutiques comparées",
         liveToggle: "Lire les prix dans les boutiques",
-        liveFooter: "PRIXIO ouvre la recherche de chaque boutique sur votre iPhone et y lit le prix de l'annonce qui correspond. Certaines boutiques refusent : leur prix reste à voir en les ouvrant.",
+        liveFooter: "PRIXIO ouvre la recherche de chaque boutique sur votre iPhone, lit ses pages de résultats puis la fiche du produit, et en affiche le prix, la livraison et la disponibilité. Certaines boutiques refusent : leur prix reste à voir en les ouvrant.",
         serverToggle: "Compléter avec le serveur PRIXIO",
         serverFooter: "Le serveur PRIXIO lit aussi les boutiques qui lui répondent, pour celles que votre iPhone n'a pas pu lire : votre recherche lui est envoyée, sans compte ni identifiant.",
         realPricesNote: "Aucun prix n'est inventé : PRIXIO affiche les prix lus à l'instant sur les sites des boutiques, les prix relevés en magasin (Open Prices) et ceux que vous notez. Chaque prix porte sa date : vérifiez-le sur le site avant d'acheter.",
         storesOnline: "Boutiques en ligne",
-        storesHint: "PRIXIO lit dans chaque boutique le prix de l'annonce qui correspond. Touchez une boutique pour ouvrir l'annonce.",
+        storesHint: "PRIXIO lit dans chaque boutique les résultats de votre recherche, puis la fiche du produit, et affiche son prix. Touchez une boutique pour ouvrir cette fiche.",
         seePrice: "Voir le prix",
         close: "Fermer",
         pagePrice: "Prix lu sur cette page",
@@ -475,14 +483,18 @@ struct Strings {
         liveReadOn: "Read on the site %@",
         liveNothing: "Price not read: open the store",
         liveRefused: "The site refuses to be read: open it",
+        liveUnavailable: "Out of stock",
+        liveUnconfirmed: "To check on the site",
+        liveSoldBy: "sold by %@",
+        liveShipping: "+ %@ shipping",
         liveCount: "%d stores compared",
         liveToggle: "Read the prices in the stores",
-        liveFooter: "PRIXIO opens each store's search on your iPhone and reads the price of the matching listing there. Some stores refuse: their price stays to be seen by opening them.",
+        liveFooter: "PRIXIO opens each store's search on your iPhone, reads its pages of results then the product's page, and shows its price, delivery and stock. Some stores refuse: their price stays to be seen by opening them.",
         serverToggle: "Fill in with the PRIXIO server",
         serverFooter: "The PRIXIO server also reads the stores that answer it, for those your iPhone could not read: your search is sent to it, with no account and no identifier.",
         realPricesNote: "No price is made up: PRIXIO shows the prices read a moment ago on the stores' sites, the prices seen in stores (Open Prices) and those you note. Each price carries its date: check it on the site before you buy.",
         storesOnline: "Online stores",
-        storesHint: "PRIXIO reads in each store the price of the matching listing. Tap a store to open the listing.",
+        storesHint: "PRIXIO reads in each store the results of your search, then the product's page, and shows its price. Tap a store to open that page.",
         seePrice: "See the price",
         close: "Close",
         pagePrice: "Price read on this page",
@@ -658,14 +670,18 @@ struct Strings {
         liveReadOn: "Leído en el sitio %@",
         liveNothing: "Precio no leído: abre la tienda",
         liveRefused: "El sitio no deja leerlo: ábrelo",
+        liveUnavailable: "Agotado",
+        liveUnconfirmed: "Por comprobar en el sitio",
+        liveSoldBy: "vendido por %@",
+        liveShipping: "+ %@ de envío",
         liveCount: "%d tiendas comparadas",
         liveToggle: "Leer los precios en las tiendas",
-        liveFooter: "PRIXIO abre la búsqueda de cada tienda en tu iPhone y lee allí el precio del anuncio que corresponde. Algunas tiendas se niegan: su precio queda por ver abriéndolas.",
+        liveFooter: "PRIXIO abre la búsqueda de cada tienda en tu iPhone, lee sus páginas de resultados y luego la ficha del producto, y muestra su precio, envío y disponibilidad. Algunas tiendas se niegan: su precio queda por ver abriéndolas.",
         serverToggle: "Completar con el servidor de PRIXIO",
         serverFooter: "El servidor de PRIXIO también lee las tiendas que le responden, para las que tu iPhone no pudo leer: tu búsqueda se le envía, sin cuenta ni identificador.",
         realPricesNote: "No se inventa ningún precio: PRIXIO muestra los precios leídos hace un momento en los sitios de las tiendas, los vistos en tiendas (Open Prices) y los que anotas. Cada precio lleva su fecha: compruébalo en el sitio antes de comprar.",
         storesOnline: "Tiendas en línea",
-        storesHint: "PRIXIO lee en cada tienda el precio del anuncio que corresponde. Toca una tienda para abrir el anuncio.",
+        storesHint: "PRIXIO lee en cada tienda los resultados de tu búsqueda y luego la ficha del producto, y muestra su precio. Toca una tienda para abrir esa ficha.",
         seePrice: "Ver el precio",
         close: "Cerrar",
         pagePrice: "Precio leído en esta página",

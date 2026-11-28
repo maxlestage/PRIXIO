@@ -103,8 +103,9 @@ struct ResultView: View {
     private func shown(_ merchant: Merchant, _ latest: [PriceNote]) -> Shown? {
         let note = latest.first { $0.merchantID == merchant.id }
         if let live = scanner.price(key, merchant) {
-            // The shipping noted for the store still counts.
-            return Shown(merchant: merchant, total: live.cents + (note?.shippingCents ?? 0), date: live.date, live: live, note: note)
+            // The delivery its page declares, else the one noted for the store.
+            let shipping = live.shippingCents ?? note?.shippingCents ?? 0
+            return Shown(merchant: merchant, total: live.cents + shipping, date: live.date, live: live, note: note)
         }
         return note.map { Shown(merchant: merchant, total: $0.total, date: $0.seen, live: nil, note: $0) }
     }
@@ -115,7 +116,11 @@ struct ResultView: View {
         for note in latest {
             if let merchant = Merchants.merchant(note.merchantID), !stores.contains(merchant) { stores.append(merchant) }
         }
-        return stores.compactMap { shown($0, latest) }.sorted { ($0.total, $0.merchant.id) < ($1.total, $1.merchant.id) }
+        // What is out of stock comes after what can be bought.
+        func rank(_ price: Shown) -> Int { price.live?.available == false ? 1 : 0 }
+        return stores.compactMap { shown($0, latest) }.sorted {
+            (rank($0), $0.total, $0.merchant.id) < (rank($1), $1.total, $1.merchant.id)
+        }
     }
 
     /// What starts a new reading of the stores.
@@ -542,9 +547,15 @@ private struct MerchantRow: View {
         state == .waiting || state == .reading
     }
 
-    /// Under the name: the listing read, else why there is no price, else the store.
+    /// Under the name: the listing read (and who sells it, when it is not the store),
+    /// else why there is no price, else the store.
     private var detail: String {
-        if let live { return live.title }
+        if let live {
+            let seller = live.seller.trimmingCharacters(in: .whitespaces)
+            let own = seller.isEmpty || seller.localizedCaseInsensitiveContains(merchant.name)
+                || merchant.name.localizedCaseInsensitiveContains(seller)
+            return own ? live.title : "\(live.title) · \(String(format: t.liveSoldBy, seller))"
+        }
         if total == nil, state == .refused { return t.liveRefused }
         if total == nil, state == .nothing { return t.liveNothing }
         return "\(merchant.kind.label) · \(merchant.domain)"
@@ -607,11 +618,25 @@ private struct MerchantRow: View {
                             .foregroundStyle(best ? Theme.mint : Color.primary)
                             .contentTransition(.numericText())
                         if let live {
-                            // A listing that is not quite the variant asked says so.
-                            if live.relation != .exact {
+                            // What the person must know before the price: out of stock,
+                            // not quite the variant asked, or a price its page did not confirm.
+                            if live.available == false {
+                                Text(verbatim: t.liveUnavailable)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.coral)
+                            } else if live.relation != .exact {
                                 Text(verbatim: live.relation == .otherColour ? t.relOtherColour : t.relUnspecified)
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(Theme.amber)
+                            } else if !live.confirmed {
+                                Text(verbatim: t.liveUnconfirmed)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.amber)
+                            }
+                            if let shipping = live.shippingCents {
+                                Text(verbatim: shipping == 0 ? t.shippingFree : String(format: t.liveShipping, shipping.euros))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
                         } else if let note {
                             Text(verbatim: note.shippingCents == 0 ? t.shippingFree : "\(note.cents.euros) + \(note.shippingCents.euros)")

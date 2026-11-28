@@ -7,14 +7,24 @@ import WebKit
 struct PagePrice: Equatable {
     let cents: Int
     let name: String
+    /// Whether the page says the product is in stock; `nil` when it does not say.
+    let available: Bool?
+    /// What the page says the delivery costs (0 when free); `nil` when it does not say.
+    let shippingCents: Int?
+    let seller: String
 
-    /// From what the script answers: `{"price":1479,"name":"…"}`, or `{}`.
+    /// From what the script answers:
+    /// `{"price":1479,"name":"…","available":true,"shipping":4.99,"seller":"…"}`, or `{}`.
     init?(json: String) {
         guard let found = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               let euros = (found["price"] as? NSNumber)?.doubleValue, euros > 0, euros < 100_000
         else { return nil }
         cents = Int((euros * 100).rounded())
         name = found["name"] as? String ?? ""
+        // A JSON `true` is a number too: asked as a Bool first.
+        available = found["available"] as? Bool
+        shippingCents = (found["shipping"] as? NSNumber).map { Int(($0.doubleValue * 100).rounded()) }
+        seller = found["seller"] as? String ?? ""
     }
 }
 
@@ -241,12 +251,31 @@ extension PagePrice {
           : detail ? detail.price : null;
         var price = number(raw);
         var currency = offers.priceCurrency || (detail && detail.priceCurrency) || "";
-        return price === null ? null : { price: price, currency: String(currency).toUpperCase() };
+        if (price === null) return null;
+        // Whether it is in stock, what its delivery costs, who sells it: when declared.
+        var stock = String(offers.availability || "").toLowerCase();
+        var delivery = offers.shippingDetails;
+        if (Array.isArray(delivery)) delivery = delivery[0];
+        var rate = delivery && delivery.shippingRate;
+        var cost = rate && (!rate.currency || String(rate.currency).toUpperCase() === "EUR")
+          ? parseFloat(String(rate.value !== undefined ? rate.value : rate.maxValue).replace(",", ".")) : NaN;
+        var seller = offers.seller && (typeof offers.seller === "string" ? offers.seller : offers.seller.name);
+        return {
+          price: price, currency: String(currency).toUpperCase(),
+          available: stock === "" ? null : /instock|onlineonly|limitedavailability|instoreonly|preorder|backorder/.test(stock),
+          shipping: isFinite(cost) && cost >= 0 && cost < 1000 ? cost : null,
+          seller: seller ? String(seller).slice(0, 80) : ""
+        };
       }
       var found = null;
       if (products.length === 1) {
         var offer = offerOf(products[0]);
-        if (offer) found = { price: offer.price, currency: offer.currency, name: products[0].name || document.title };
+        if (offer) {
+          found = {
+            price: offer.price, currency: offer.currency, name: products[0].name || document.title,
+            available: offer.available, shipping: offer.shipping, seller: offer.seller
+          };
+        }
       }
       if (!found && products.length <= 1) {
         var amount = document.querySelector('meta[property="product:price:amount"], meta[property="og:price:amount"]');
@@ -278,7 +307,12 @@ extension PagePrice {
         }
       }
       if (!found || (found.currency !== "" && found.currency !== "EUR")) return "{}";
-      return JSON.stringify({ price: found.price, name: String(found.name || "").slice(0, 140) });
+      return JSON.stringify({
+        price: found.price, name: String(found.name || "").slice(0, 200),
+        available: found.available === undefined ? null : found.available,
+        shipping: found.shipping === undefined ? null : found.shipping,
+        seller: found.seller || ""
+      });
     })()
     """#
 }

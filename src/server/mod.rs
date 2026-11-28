@@ -234,8 +234,26 @@ async fn prices_api(prices: Arc<Prices>, req: Request) -> Response {
             &serde_json::json!({ "error": "q (a request) and stores (their names, with commas) are needed" }),
         );
     }
-    let answers = prices.search(&query, &ids).await;
+    // The first pages of each store's results: one, unless more are asked (three at most).
+    let pages = parameter(&req, "pages")
+        .and_then(|pages| pages.parse().ok())
+        .unwrap_or(1)
+        .clamp(1, 3);
+    let answers = prices.search(&query, &ids, pages).await;
     json(200, &prices::to_json(&query, &answers))
+}
+
+/// `GET /api/product?url=https://www.ldlc.com/fiche/…`: what the page of a product of
+/// one of the stores says (its price, whether it is in stock, its delivery).
+async fn product_api(prices: Arc<Prices>, req: Request) -> Response {
+    let url = parameter(&req, "url").unwrap_or_default();
+    if prices::stores::of_page(&url).is_none() {
+        return json(
+            400,
+            &serde_json::json!({ "error": "url must be a page of one of the stores" }),
+        );
+    }
+    json(200, &prices::product_json(&*prices.product(&url).await))
 }
 
 /// Routes a handler that only needs the site and the request.
@@ -265,8 +283,12 @@ pub fn app(site: Arc<Site>) -> App {
         });
     }
     let reader = Arc::new(Prices::new());
+    let products = reader.clone();
     app.get("/api/prices", move |req: Request| {
         prices_api(reader.clone(), req)
+    });
+    app.get("/api/product", move |req: Request| {
+        product_api(products.clone(), req)
     });
     for path in ["/:lang", "/:lang/:page"] {
         route(&mut app, path, &site, page);

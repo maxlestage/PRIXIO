@@ -562,7 +562,7 @@ final class PrixioCoreTests: XCTestCase {
         let url = try XCTUnwrap(ServerPrices.url(query: "café moulu 1+1", stores: ["ldlc", "leclerc"]))
         XCTAssertEqual(
             url.absoluteString,
-            "https://prixio-99b2e6292fa0.herokuapp.com/api/prices?q=caf%C3%A9%20moulu%201%2B1&stores=ldlc,leclerc"
+            "https://prixio-99b2e6292fa0.herokuapp.com/api/prices?q=caf%C3%A9%20moulu%201%2B1&stores=ldlc,leclerc&pages=3"
         )
         XCTAssertNil(ServerPrices.url(query: "x", stores: []))
 
@@ -587,5 +587,56 @@ final class PrixioCoreTests: XCTestCase {
         // What the server read goes through the same choice as what the phone reads.
         let choice = try reader("iPhone 17 Pro Max 256 Go", colour: "silver").choose(from: ldlc.listings)
         XCTAssertEqual(choice?.listing.cents, 113_500)
+    }
+
+    // MARK: - The page of a product
+
+    /// The listing LDLC showed as "Apple iPhone 17 Pro Max 256 Go Argent" at 1 135 € on
+    /// 28 November 2026 was a refurbished phone sold by someone else: only its page said so.
+    func testThePageOfAProductCanSayItIsSomethingElse() throws {
+        let reader = try reader("iPhone 17 Pro Max 256 Go", colour: "silver")
+        let page = [
+            listing("Apple iPhone 17 Pro Max 256 Go Argent", 1135),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent 5G", 1479),
+            listing("Apple iPhone 17 Pro Max 256 Go Bleu Intense", 1106),
+        ]
+        let candidates = reader.candidates(from: page)
+        XCTAssertEqual(candidates.map(\.listing.cents), [113_500, 147_900, 110_600])
+        XCTAssertEqual(candidates.map(\.relation), [.exact, .exact, .otherColour])
+
+        let refurbished = ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent · Reconditionné", cents: 113_500, available: true, seller: "ALLOCCAZ")
+        XCTAssertNil(reader.confirm(candidates[0], with: refurbished))
+        XCTAssertNotNil(reader.confirm(candidates[0], with: refurbished, anyCondition: true), "a store of refurbished products")
+
+        // The price of the page is the price: it is what the person will see there.
+        let new = ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent", cents: 146_900, available: true, shippingCents: 0)
+        let confirmed = try XCTUnwrap(reader.confirm(candidates[1], with: new))
+        XCTAssertEqual(confirmed.listing.cents, 146_900)
+        XCTAssertEqual(confirmed.relation, .exact)
+        XCTAssertEqual(confirmed.listing.url, candidates[1].listing.url)
+
+        // Another product, another storage, another colour, a price out of proportion.
+        XCTAssertNil(reader.confirm(candidates[1], with: ProductPage(title: "Apple iPhone 17 Pro 256 Go Argent", cents: 147_900)))
+        XCTAssertNil(reader.confirm(candidates[1], with: ProductPage(title: "Apple iPhone 17 Pro Max 512 Go Argent", cents: 147_900)))
+        XCTAssertEqual(reader.confirm(candidates[1], with: ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Bleu Intense", cents: 147_900))?.relation, .otherColour)
+        XCTAssertNil(reader.confirm(candidates[1], with: ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent", cents: 1_990)))
+        // A page whose name tells nothing confirms the price all the same.
+        XCTAssertEqual(reader.confirm(candidates[1], with: ProductPage(title: "", cents: 147_900))?.listing.cents, 147_900)
+        XCTAssertEqual(reader.confirm(candidates[1], with: ProductPage(title: "Fiche produit", cents: 147_900))?.relation, .exact)
+    }
+
+    func testTheNextPageAndTheProductOfTheServerAreRead() {
+        XCTAssertEqual(ListingReader.next(json: #"{"items":[],"next":"https://shop.example/s?p=2"}"#)?.absoluteString, "https://shop.example/s?p=2")
+        XCTAssertNil(ListingReader.next(json: #"{"items":[],"next":""}"#))
+        XCTAssertNil(ListingReader.next(json: #"{"items":[],"next":"javascript:alert(1)"}"#))
+        XCTAssertNil(ListingReader.next(json: "{}"))
+
+        let json = #"{"status":"ok","age":3,"url":"https://www.ldlc.com/fiche/PB00702830.html","product":{"title":"Apple iPhone 17 Pro Max 256 Go Argent · Reconditionné","price":1135.0,"available":true,"shipping":null,"seller":"ALLOCCAZ","brand":"Apple","code":"0195950638745","rating":5.0,"reviews":68}}"#
+        let product = ServerPrices.product(json: Data(json.utf8))
+        XCTAssertEqual(product, ProductPage(title: "Apple iPhone 17 Pro Max 256 Go Argent · Reconditionné", cents: 113_500, available: true, shippingCents: nil, seller: "ALLOCCAZ"))
+        XCTAssertNil(ServerPrices.product(json: Data(#"{"status":"refused","product":null}"#.utf8)))
+        let free = ServerPrices.product(json: Data(#"{"product":{"title":"x","price":10,"available":false,"shipping":0}}"#.utf8))
+        XCTAssertEqual(free?.shippingCents, 0)
+        XCTAssertEqual(free?.available, false)
     }
 }

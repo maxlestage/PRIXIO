@@ -6,6 +6,9 @@
 //! out. A card that shows several prices says nothing here: the page is not laid out,
 //! so the one written largest cannot be told from the others, and a wrong price is
 //! worse than none.
+//!
+//! [`read`] also says where the next page of the list is, and [`product`] reads the
+//! page of one product: its price, whether it is in stock, what its delivery costs.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -29,6 +32,26 @@ pub struct Page {
     pub items: Vec<Listing>,
     /// The store answered with a check ("are you a robot?") instead of its listings.
     pub blocked: bool,
+    /// The next page of the list, on the same site, when the page names one.
+    pub next: Option<String>,
+}
+
+/// What the page of one product declares.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Product {
+    pub title: String,
+    pub price: f64,
+    /// `Some(true)` in stock, `Some(false)` out of stock; `None` when the page does not say.
+    pub available: Option<bool>,
+    /// What the delivery costs, in euros (0 when it is free), when the page declares it.
+    pub shipping: Option<f64>,
+    pub seller: String,
+    pub brand: String,
+    /// The bar code (GTIN, EAN) of the product.
+    pub code: String,
+    /// The mark out of five the store shows, and how many people gave one.
+    pub rating: Option<f64>,
+    pub reviews: Option<u64>,
 }
 
 const MAX_ITEMS: usize = 80;
@@ -175,6 +198,9 @@ fn absolute(base: &str, url: &str) -> String {
         return format!("{origin}{url}");
     }
     let path = base[host_end..].split(['?', '#']).next().unwrap_or("");
+    if url.starts_with('?') {
+        return format!("{origin}{}{url}", if path.is_empty() { "/" } else { path });
+    }
     let folder = path.rfind('/').map_or("/", |at| &path[..=at]);
     format!("{origin}{folder}{url}")
 }
@@ -500,6 +526,225 @@ fn shown_listings(reader: &mut Reader, document: &Html) {
     }
 }
 
+/// `host` of `https://host/path`.
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#']).next().unwrap_or("")
+}
+
+static NEXT_WORDS: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"(?i)^(page\s)?suivante?\b|^next\b|page suivante|next page|^[›»>]+$"));
+
+/// The next page of a list: what the page declares (`rel="next"`), a link named "next",
+/// or, among numbered links, the one after the page shown. Only on the same site.
+fn next_page(document: &Html, base: &str) -> Option<String> {
+    let select = |css: &str| Selector::parse(css).expect("a valid selector");
+    let keep = |link: &str| {
+        let url = absolute(base, link);
+        (!url.is_empty() && host(&url) == host(base) && url != base).then_some(url)
+    };
+    let rel = |node: &ElementRef| {
+        node.attr("rel").is_some_and(|rel| {
+            rel.split_whitespace()
+                .any(|word| word.eq_ignore_ascii_case("next"))
+        })
+    };
+    if let Some(url) = document
+        .select(&select("link[href], a[href]"))
+        .filter(rel)
+        .find_map(|node| keep(node.attr("href").unwrap_or("")))
+    {
+        return Some(url);
+    }
+    // Links of a pagination: an element named so, around them.
+    let paged = |node: &ElementRef| {
+        node.ancestors().filter_map(element).take(6).any(|up| {
+            ["class", "id", "data-testid", "aria-label"]
+                .iter()
+                .any(|name| {
+                    up.attr(name)
+                        .is_some_and(|value| value.to_lowercase().contains("pagin"))
+                })
+        })
+    };
+    let links: Vec<ElementRef> = document.select(&select("a[href]")).filter(paged).collect();
+    let named = links.iter().find(|node| {
+        ["aria-label", "title"]
+            .iter()
+            .filter_map(|name| node.attr(name))
+            .map(clean)
+            .chain(std::iter::once(words_of(***node)))
+            .any(|text| NEXT_WORDS.is_match(&text))
+    });
+    if let Some(url) = named.and_then(|node| keep(node.attr("href").unwrap_or(""))) {
+        return Some(url);
+    }
+    // "1 [2] 3 4": the link after the page shown.
+    let number = |node: &ElementRef| words_of(**node).parse::<u32>().ok();
+    let current = |node: &ElementRef| {
+        node.attr("aria-current").is_some()
+            || node.attr("class").is_some_and(|names| {
+                let names = names.to_lowercase();
+                ["current", "active", "selected"]
+                    .iter()
+                    .any(|word| names.contains(word))
+            })
+    };
+    let shown = document
+        .select(&select("[aria-current], [class]"))
+        .filter(current)
+        .filter(paged)
+        .find_map(|node| number(&node))
+        .unwrap_or(1);
+    links
+        .iter()
+        .find(|node| number(node) == Some(shown + 1))
+        .and_then(|node| keep(node.attr("href").unwrap_or("")))
+}
+
+fn number_value(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => number(text),
+        _ => None,
+    }
+}
+
+/// The name of a thing written as a text or as `{"name": …}`.
+fn name_of(value: &Value) -> String {
+    text_value(value)
+        .or_else(|| text_value(&value["name"]))
+        .map(|name| clean(&name))
+        .unwrap_or_default()
+}
+
+fn collect<'a>(node: &'a Value, depth: usize, products: &mut Vec<&'a Value>) {
+    if depth > 9 {
+        return;
+    }
+    match node {
+        Value::Array(list) => list
+            .iter()
+            .for_each(|item| collect(item, depth + 1, products)),
+        Value::Object(map) => {
+            if is_product(node) {
+                // What a product is compared or sold with is not the product of the page.
+                products.push(node);
+                return;
+            }
+            map.values()
+                .filter(|value| value.is_object() || value.is_array())
+                .for_each(|value| collect(value, depth + 1, products));
+        }
+        _ => {}
+    }
+}
+
+/// Reads the page of one product: what it declares (schema.org, as JSON-LD), else its
+/// price for social networks. `None` when the page declares no product with a price in
+/// euros, or several of them (a list is read with [`read`]).
+pub fn product(html: &str) -> Option<Product> {
+    let document = Html::parse_document(html);
+    let select = |css: &str| Selector::parse(css).expect("a valid selector");
+    let values: Vec<Value> = document
+        .select(&select(r#"script[type="application/ld+json"]"#))
+        .filter_map(|script| serde_json::from_str(&text_of(*script)).ok())
+        .collect();
+    let mut products = Vec::new();
+    values
+        .iter()
+        .for_each(|value| collect(value, 0, &mut products));
+    let priced: Vec<(&Value, f64)> = products
+        .iter()
+        .filter_map(|node| offer_of(node).map(|(price, _)| (*node, price)))
+        .collect();
+    if let [(node, price)] = priced[..] {
+        let offers = match &node["offers"] {
+            Value::Array(list) => list.first().unwrap_or(&Value::Null),
+            other => other,
+        };
+        let availability = text_value(&offers["availability"])
+            .unwrap_or_default()
+            .to_lowercase();
+        let in_stock = [
+            "instock",
+            "onlineonly",
+            "limitedavailability",
+            "instoreonly",
+            "preorder",
+            "backorder",
+        ];
+        let available = (!availability.is_empty())
+            .then(|| in_stock.iter().any(|word| availability.contains(word)));
+        let delivery = match &offers["shippingDetails"] {
+            Value::Array(list) => list.first().unwrap_or(&Value::Null),
+            other => other,
+        };
+        let rate = &delivery["shippingRate"];
+        let in_euros =
+            text_value(&rate["currency"]).is_none_or(|code| code.eq_ignore_ascii_case("EUR"));
+        let shipping = [&rate["value"], &rate["maxValue"]]
+            .into_iter()
+            .find_map(|value| match value {
+                Value::Number(number) => number.as_f64(),
+                Value::String(text) => text.trim().replace(',', ".").parse().ok(),
+                _ => None,
+            })
+            .filter(|cost| in_euros && (0.0..1000.0).contains(cost));
+        let code = ["gtin13", "gtin", "gtin14", "gtin12", "gtin8", "ean"]
+            .iter()
+            .find_map(|name| text_value(&node[*name]))
+            .unwrap_or_default();
+        let rating = &node["aggregateRating"];
+        return Some(Product {
+            title: name_of(&node["name"]).chars().take(200).collect(),
+            price,
+            available,
+            shipping,
+            seller: name_of(&offers["seller"]),
+            brand: name_of(&node["brand"]),
+            code,
+            rating: number_value(&rating["ratingValue"]).filter(|mark| (0.0..=5.0).contains(mark)),
+            reviews: [&rating["reviewCount"], &rating["ratingCount"]]
+                .into_iter()
+                .find_map(number_value)
+                .map(|count| count as u64),
+        });
+    }
+    if !priced.is_empty() {
+        return None;
+    }
+    let meta = |names: &[&str]| {
+        names.iter().find_map(|name| {
+            document
+                .select(&select(&format!(r#"meta[property="{name}"]"#)))
+                .next()
+                .and_then(|node| node.attr("content"))
+                .map(clean)
+        })
+    };
+    let price = number(&meta(&["product:price:amount", "og:price:amount"])?)?;
+    let currency = meta(&["product:price:currency", "og:price:currency"]).unwrap_or_default();
+    if !currency.is_empty() && !currency.eq_ignore_ascii_case("EUR") {
+        return None;
+    }
+    let availability =
+        meta(&["product:availability", "og:availability"]).map(|text| text.to_lowercase());
+    Some(Product {
+        title: meta(&["og:title"])
+            .unwrap_or_default()
+            .chars()
+            .take(200)
+            .collect(),
+        price,
+        available: availability.map(|text| {
+            text.contains("in stock") || text.contains("instock") || text.contains("preorder")
+        }),
+        brand: meta(&["product:brand"]).unwrap_or_default(),
+        ..Product::default()
+    })
+}
+
 /// Reads a page. `base` is its address, for the links it writes in short.
 pub fn read(html: &str, base: &str) -> Page {
     let document = Html::parse_document(html);
@@ -565,6 +810,7 @@ pub fn read(html: &str, base: &str) -> Page {
         && body.chars().count() < 2400
         && BLOCKED.is_match(&format!("{title} {body}"));
     Page {
+        next: next_page(&document, base),
         items: reader.items,
         blocked,
     }
@@ -706,6 +952,92 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_next_page() {
+        let next = |body: &str| page(body).next;
+        let declared = read(
+            r#"<html><head><link rel="next" href="/search?q=x&page=2"></head><body></body></html>"#,
+            "https://shop.example/search?q=x",
+        );
+        assert_eq!(
+            declared.next.as_deref(),
+            Some("https://shop.example/search?q=x&page=2")
+        );
+        assert_eq!(
+            next(r#"<nav class="pagination"><a href="?q=x&p=1">1</a><a href="?q=x&p=2" aria-label="Page suivante">›</a></nav>"#).as_deref(),
+            Some("https://shop.example/search?q=x&p=2")
+        );
+        assert_eq!(
+            next(r#"<ul class="Pagination"><li><a href="/s/1">1</a></li><li class="active"><span aria-current="page">2</span></li><li><a href="/s/3">3</a></li><li><a href="/s/4">4</a></li></ul>"#).as_deref(),
+            Some("https://shop.example/s/3")
+        );
+        // A carousel's "next", a link to another site, and no pagination at all.
+        assert_eq!(
+            next(r##"<div class="carousel"><a href="#">Suivant</a></div>"##),
+            None
+        );
+        assert_eq!(
+            next(r#"<a rel="next" href="https://other.example/2">2</a>"#),
+            None
+        );
+        assert_eq!(next("<p>1 2 3</p>"), None);
+    }
+
+    #[test]
+    fn reads_the_page_of_a_product() {
+        let found = product(
+            r#"<script type="application/ld+json">{"@graph":[{"@type":"BreadcrumbList"},{"@type":"Product","name":"Apple iPhone 17 Pro Max 256 Go Argent",
+                "brand":{"@type":"Brand","name":"Apple"},"gtin13":"0195950639148","aggregateRating":{"ratingValue":"4.6","reviewCount":1400},
+                "isRelatedTo":[{"@type":"Product","name":"Coque","offers":{"price":19.9,"priceCurrency":"EUR"}}],
+                "offers":{"@type":"Offer","price":"1135.00","priceCurrency":"EUR","availability":"https://schema.org/InStock","seller":{"name":"LDLC"},
+                "shippingDetails":{"shippingRate":{"@type":"MonetaryAmount","value":"4.99","currency":"EUR"}}}}]}</script>"#,
+        )
+        .expect("a product");
+        assert_eq!(found.title, "Apple iPhone 17 Pro Max 256 Go Argent");
+        assert_eq!(found.price, 1135.0);
+        assert_eq!(found.available, Some(true));
+        assert_eq!(found.shipping, Some(4.99));
+        assert_eq!(
+            (
+                found.seller.as_str(),
+                found.brand.as_str(),
+                found.code.as_str()
+            ),
+            ("LDLC", "Apple", "0195950639148")
+        );
+        assert_eq!((found.rating, found.reviews), (Some(4.6), Some(1400)));
+
+        let sold_out = product(
+            r#"<script type="application/ld+json">{"@type":"Product","name":"PS5 Pro","offers":[{"price":799.99,"priceCurrency":"EUR","availability":"http://schema.org/OutOfStock"}]}</script>"#,
+        )
+        .expect("a product");
+        assert_eq!((sold_out.available, sold_out.shipping), (Some(false), None));
+
+        let social = product(
+            r#"<meta property="og:title" content="Casque Sony"><meta property="product:price:amount" content="349,00"><meta property="product:price:currency" content="EUR">"#,
+        )
+        .expect("a product");
+        assert_eq!(
+            (social.title.as_str(), social.price, social.available),
+            ("Casque Sony", 349.0, None)
+        );
+
+        // A list, dollars, nothing.
+        assert_eq!(
+            product(
+                r#"<script type="application/ld+json">[{"@type":"Product","name":"A","offers":{"price":1,"priceCurrency":"EUR"}},{"@type":"Product","name":"B","offers":{"price":2,"priceCurrency":"EUR"}}]</script>"#
+            ),
+            None
+        );
+        assert_eq!(
+            product(
+                r#"<script type="application/ld+json">{"@type":"Product","name":"A","offers":{"price":999,"priceCurrency":"USD"}}</script>"#
+            ),
+            None
+        );
+        assert_eq!(product("<h1>Recherche</h1>"), None);
+    }
+
+    #[test]
     fn completes_links() {
         let base = "https://shop.example/search/phones?q=x";
         assert_eq!(absolute(base, "/p/1"), "https://shop.example/p/1");
@@ -714,6 +1046,10 @@ mod tests {
         assert_eq!(
             absolute(base, "https://other.example/p"),
             "https://other.example/p"
+        );
+        assert_eq!(
+            absolute(base, "?q=x&p=2"),
+            "https://shop.example/search/phones?q=x&p=2"
         );
         assert_eq!(absolute(base, "#top"), "");
     }
