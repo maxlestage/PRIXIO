@@ -5,12 +5,14 @@ import SwiftUI
 struct PRIXIOApp: App {
     @State private var store = Store()
     @State private var refresher = PriceRefresher()
+    @State private var scanner = PriceScanner()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
                 .environment(refresher)
+                .environment(scanner)
                 .tint(Theme.accent)
                 .preferredColorScheme(.dark)
         }
@@ -113,6 +115,8 @@ enum Prefs {
     /// How old a price seen in a store may be, in days: 0 for any age.
     static let maxAge = "maxAge"
     static let autoRefresh = "autoRefresh"
+    /// Whether the prices are read on the stores' pages.
+    static let livePrices = "livePrices"
 
     static let ages = [30, 90, 365, 0]
 

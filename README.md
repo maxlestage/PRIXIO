@@ -131,14 +131,18 @@ python3 ios/Training/train.py   # réécrit ios/Core/Sources/PrixioCore/Resource
 python3 ios/Tools/strings.py    # réécrit ios/PRIXIO/Strings.swift
 ```
 
-Aucun prix n'est inventé. Ceux que l'app affiche viennent de deux endroits :
+Aucun prix n'est inventé. Ceux que l'app affiche viennent de trois endroits :
 
+- **Les sites des boutiques**, lus sur l'iPhone : l'app ouvre la recherche de chaque
+  boutique, y lit les annonces et leurs prix, et ne garde que l'annonce que les modèles
+  reconnaissent comme le produit demandé (même modèle, même capacité, ni accessoire ni
+  reconditionné). Une page par boutique et par recherche, gardée une demi-heure ; une
+  boutique qui refuse d'être lue reste à ouvrir.
 - **[Open Prices](https://prices.openfoodfacts.org)**, la base ouverte (licence ODbL) des prix
   relevés en magasin par la communauté Open Food Facts : chaque prix porte son magasin, sa
-  ville et sa date. Seul le produit exact est présenté comme tel ; une autre variante est
-  rangée dans les « produits proches ».
-- **Les boutiques en ligne**, ouvertes sur la recherche : sur une fiche produit, l'app lit le
-  prix que la page déclare (schema.org) et propose de le noter.
+  ville et sa date, les plus récents d'abord.
+- **Les prix notés** : sur une fiche produit ouverte dans l'app, le prix que la page déclare
+  (schema.org) peut être noté, puis il est relu pour rester à jour.
 
 ## Mentions
 

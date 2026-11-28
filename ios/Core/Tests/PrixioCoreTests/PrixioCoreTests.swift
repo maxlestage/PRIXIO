@@ -193,7 +193,7 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertTrue(engine.merchants(for: engine.understand("perceuse visseuse"), includeUsed: false).map(\.id).contains("leroymerlin"))
         // A request no model places still gets the stores that sell everything.
         let unknown = Merchants.relevant(category: nil, brand: nil, condition: nil, includeUsed: false).map(\.id)
-        XCTAssertEqual(unknown, ["amazon", "cdiscount", "rakuten", "carrefour", "leclerc", "auchan"])
+        XCTAssertEqual(unknown, ["amazon", "cdiscount", "carrefour", "leclerc", "auchan"])
     }
 
     // MARK: - Real listings of stores, read by the models and the catalog together
@@ -443,5 +443,116 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(others.count, 6)
         XCTAssertTrue(others.allSatisfy { $0.type == "phone" && $0.id != iphone.id })
         XCTAssertNotEqual(others.first?.brand, "Apple")
+    }
+
+    // MARK: - Listings read on a store's page
+
+    private func reader(_ request: String, storage: String? = nil, colour: String? = nil) throws -> ListingReader {
+        let engine = try Engine()
+        let reading = engine.read(request)
+        return ListingReader(
+            engine: engine, understanding: reading.understanding, product: reading.product,
+            storage: storage ?? reading.storage, colour: colour ?? reading.colour
+        )
+    }
+
+    private func listing(_ title: String, _ euros: Double) -> PrixioCore.Listing {
+        PrixioCore.Listing(title: title, cents: Int((euros * 100).rounded()), url: URL(string: "https://example.com/p"))
+    }
+
+    func testTheListingKeptIsTheProductAsked() throws {
+        let reader = try reader("iPhone 17 Pro Max 256 Go", colour: "silver")
+        let page = [
+            listing("Coque pour iPhone 17 Pro Max transparente", 19.99),
+            listing("Verre trempé iPhone 17 Pro Max", 9.9),
+            listing("Apple iPhone 17 Pro 256 Go Argent", 1329),
+            listing("Apple iPhone 17 Pro Max 512 Go Argent", 1729),
+            listing("Apple iPhone 17 Pro Max 256 Go Bleu Intense", 1459),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent", 1479),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent 5G Double SIM", 1489),
+            listing("Apple iPhone 17 Pro Max 256 Go Argent reconditionné", 1199),
+            listing("iPhone 16 Pro Max 256 Go Argent", 1099),
+        ]
+        let choice = try XCTUnwrap(reader.choose(from: page))
+        XCTAssertEqual(choice.listing.cents, 147_900)
+        XCTAssertEqual(choice.relation, .exact)
+        XCTAssertEqual(choice.count, 3, "two silver ones and the blue one")
+        // A store of refurbished products sells nothing else.
+        XCTAssertEqual(reader.choose(from: page, anyCondition: true)?.listing.cents, 119_900)
+    }
+
+    func testAnotherColourOrNoColourIsSaid() throws {
+        let reader = try reader("iPhone 17 Pro Max 256 Go", colour: "silver")
+        let blue = try XCTUnwrap(reader.choose(from: [listing("Apple iPhone 17 Pro Max 256 Go Bleu Intense", 1459)]))
+        XCTAssertEqual(blue.relation, .otherColour)
+        let plain = try XCTUnwrap(reader.choose(from: [
+            listing("Apple iPhone 17 Pro Max 256 Go Bleu Intense", 1459),
+            listing("Apple iPhone 17 Pro Max 256 Go", 1479),
+        ]))
+        XCTAssertEqual(plain.relation, .unspecified)
+        XCTAssertEqual(plain.listing.cents, 147_900)
+        XCTAssertNil(reader.choose(from: [listing("Apple iPhone 17 Pro Max 512 Go Argent", 1729)]))
+        XCTAssertNil(reader.choose(from: []))
+    }
+
+    func testAPriceFarUnderTheOthersIsSomethingElse() throws {
+        let reader = try reader("PS5 Pro")
+        let choice = try XCTUnwrap(reader.choose(from: [
+            listing("Sony PS5 Pro", 39.99),
+            listing("Console Sony PlayStation 5 Pro", 799.99),
+            listing("PS5 Pro 2 To", 789),
+            listing("Manette DualSense PS5 Pro", 69.99),
+        ]))
+        XCTAssertEqual(choice.listing.cents, 78_900)
+    }
+
+    func testAnAccessoryAskedIsFound() throws {
+        let reader = try reader("coque iphone 17 pro max")
+        XCTAssertNotNil(reader.choose(from: [listing("Coque iPhone 17 Pro Max silicone", 19.99)]))
+    }
+
+    func testAProductOutOfTheCatalogIsMatchedByItsWords() throws {
+        let reader = try reader("nutella 1 kg")
+        let choice = try XCTUnwrap(reader.choose(from: [
+            listing("Pâte à tartiner Nutella 1 kg", 6.49),
+            listing("Nutella B-ready x8", 2.99),
+            listing("Pâte à tartiner bio 350 g", 3.2),
+        ]))
+        XCTAssertEqual(choice.listing.cents, 649)
+    }
+
+    func testThePageAnswerIsRead() {
+        let json = #"{"items":[{"t":"iPhone 17","p":969,"u":"/p/1"},{"t":"","p":3},{"t":"x","p":"12"},{"t":"y","p":0}],"blocked":false}"#
+        let found = ListingReader.listings(json: json, base: URL(string: "https://www.example.com/search?q=1"))
+        XCTAssertEqual(found, [PrixioCore.Listing(title: "iPhone 17", cents: 96_900, url: URL(string: "https://www.example.com/p/1"))])
+        XCTAssertFalse(ListingReader.refused(json: json))
+        XCTAssertTrue(ListingReader.refused(json: #"{"items":[],"blocked":true}"#))
+        XCTAssertEqual(ListingReader.listings(json: "oops", base: nil), [])
+    }
+
+    /// What five stores listed for "iPhone 17 Pro Max 256 Go" on 28 November 2026, as
+    /// their pages were read: the price kept for each is the price of that very phone.
+    func testRealStorePagesGiveThePriceOfTheProductAsked() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "store-pages", withExtension: "json", subdirectory: "Fixtures")
+            ?? Bundle.module.url(forResource: "store-pages", withExtension: "json"))
+        let pages = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        func choice(_ store: String, colour: String?) throws -> ListingChoice? {
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: ["items": pages[store]]), as: UTF8.self)
+            return try reader("iPhone 17 Pro Max 256 Go", colour: colour).choose(from: ListingReader.listings(json: json, base: nil))
+        }
+        // Silver asked: the silver one where there is one, said as another colour elsewhere.
+        XCTAssertEqual(try choice("ldlc", colour: "silver")?.listing.cents, 113_500)
+        XCTAssertEqual(try choice("ldlc", colour: "silver")?.relation, .exact)
+        XCTAssertEqual(try choice("leclerc", colour: "silver")?.listing.cents, 153_961)
+        XCTAssertEqual(try choice("auchan", colour: "silver")?.relation, .unspecified)
+        XCTAssertEqual(try choice("auchan", colour: "silver")?.listing.cents, 189_693)
+        // No colour asked: the cheapest of that phone with 256 Go.
+        XCTAssertEqual(try choice("ldlc", colour: nil)?.listing.cents, 110_600)
+        XCTAssertEqual(try choice("auchan", colour: nil)?.listing.cents, 137_900)
+        XCTAssertEqual(try choice("leclerc", colour: nil)?.listing.cents, 136_900)
+        // 512 Go and 2 To are other phones; "0Go/256Go" is 256 Go.
+        XCTAssertEqual(try choice("rueducommerce", colour: nil)?.listing.cents, 145_357)
+        // Screens for it, the 17 Pro, the 18 Pro: none of them is the phone asked.
+        XCTAssertNil(try choice("amazon", colour: nil))
     }
 }

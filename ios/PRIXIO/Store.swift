@@ -139,6 +139,18 @@ final class Store {
         return last.values.filter { $0.pageURL != nil }.sorted { ($0.seen, $0.id.uuidString) < ($1.seen, $1.id.uuidString) }
     }
 
+    /// A price read on a store's page for a search that is followed: the same price as
+    /// last time is still true today, another one is a new price in the history.
+    func saw(_ search: SavedSearch, merchant: Merchant, cents: Int, pageURL: URL?) {
+        if let last = notes(for: search.key).last(where: { $0.merchantID == merchant.id }), last.cents == cents,
+           let index = saved.notes.firstIndex(where: { $0.id == last.id }) {
+            saved.notes[index].checked = .now
+            saved.notes[index].pageURL = pageURL ?? last.pageURL
+        } else {
+            note(search, merchant: merchant, cents: cents, shippingCents: 0, pageURL: pageURL)
+        }
+    }
+
     /// The page of `note` was read again: the same price is still true today, another
     /// one is a new price in the history.
     func refreshed(_ note: PriceNote, cents: Int) {

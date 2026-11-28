@@ -165,8 +165,8 @@ final class PriceRefresher {
         running = true
         done = 0
         total = pages.count
-        // The size of a phone, for the page a phone gets.
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        await Offscreen.prepare()
+        let view = Offscreen.webView()
         for note in pages {
             guard !Task.isCancelled, let url = note.pageURL else { break }
             if let cents = await read(url, in: view) {
@@ -174,7 +174,7 @@ final class PriceRefresher {
             }
             done += 1
         }
-        view.stopLoading()
+        Offscreen.remove(view)
         running = false
     }
 
@@ -183,17 +183,12 @@ final class PriceRefresher {
     private func read(_ url: URL, in view: WKWebView) async -> Int? {
         view.load(URLRequest(url: url))
         var looks = 0
-        for _ in 0..<20 {
+        for second in 1...20 {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return nil }
-            guard !view.isLoading else { continue }
+            guard !view.isLoading || second >= 5 else { continue }
             guard let shown = view.url, shown.host == url.host, shown.path == url.path else { return nil }
-            let answer: String = await withCheckedContinuation { continuation in
-                view.evaluateJavaScript(PagePrice.script) { result, _ in
-                    continuation.resume(returning: result as? String ?? "{}")
-                }
-            }
-            if let price = PagePrice(json: answer) { return price.cents }
+            if let price = PagePrice(json: await Offscreen.evaluate(PagePrice.script, in: view)) { return price.cents }
             looks += 1
             if looks == 5 { return nil }
         }

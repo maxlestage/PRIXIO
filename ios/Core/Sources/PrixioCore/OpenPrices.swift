@@ -195,7 +195,7 @@ public struct OpenSummary: Sendable {
 /// identifier.
 public struct OpenPrices: Sendable {
     public static let site = "https://prices.openfoodfacts.org"
-    private static let agent = "PRIXIO/1.4 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
+    private static let agent = "PRIXIO/1.5 (iOS; https://prixio-99b2e6292fa0.herokuapp.com)"
 
     public init() {}
 
@@ -272,8 +272,13 @@ public struct OpenPrices: Sendable {
     /// Whether a product of Open Prices is what `named` (the words of the product
     /// asked) and `storage` (its storage, when asked) describe.
     static func closeness(named: [String], storage: [String], to product: OpenProduct) -> Closeness? {
-        guard !named.isEmpty else { return nil }
         let text = [product.productName, product.brands, product.quantity].compactMap { $0 }.joined(separator: " ")
+        return closeness(named: named, storage: storage, to: text)
+    }
+
+    /// The same, for any text that names a product: a store's listing.
+    static func closeness(named: [String], storage: [String], to text: String) -> Closeness? {
+        guard !named.isEmpty else { return nil }
         let words = Words.normalize(text)
         let have = Set(words)
         let asked = Set(named)

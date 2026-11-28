@@ -10,8 +10,10 @@ struct ResultView: View {
 
     @Environment(Store.self) private var store
     @Environment(PriceRefresher.self) private var refresher
+    @Environment(PriceScanner.self) private var scanner
     @Environment(\.openURL) private var openURL
     @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
+    @AppStorage(Prefs.livePrices) private var livePrices = true
     @AppStorage(Prefs.includeUsed) private var includeUsed = false
     @AppStorage(Prefs.openInApp) private var openInApp = true
     @AppStorage(Prefs.askPrice) private var askPrice = true
@@ -79,18 +81,67 @@ struct ResultView: View {
         )
     }
 
-    /// The stores with a noted price first, cheapest total first, then the others.
-    private var merchants: [Merchant] {
-        let relevant = engine.merchants(
+    /// The stores worth opening for the request.
+    private var relevant: [Merchant] {
+        engine.merchants(
             for: understanding, product: product,
             includeUsed: includeUsed, hidden: Prefs.hidden(hiddenMerchants)
         )
-        let noted = store.latest(for: key).compactMap { Merchants.merchant($0.merchantID) }
-        return noted + relevant.filter { !noted.contains($0) }
+    }
+
+    /// The price shown for a store: the one read on its site a moment ago, else the last
+    /// one noted there.
+    private struct Shown: Equatable {
+        let merchant: Merchant
+        let total: Int
+        let date: Date
+        let live: LivePrice?
+        let note: PriceNote?
+    }
+
+    private func shown(_ merchant: Merchant, _ latest: [PriceNote]) -> Shown? {
+        let note = latest.first { $0.merchantID == merchant.id }
+        if let live = scanner.price(key, merchant) {
+            // The shipping noted for the store still counts.
+            return Shown(merchant: merchant, total: live.cents + (note?.shippingCents ?? 0), date: live.date, live: live, note: note)
+        }
+        return note.map { Shown(merchant: merchant, total: $0.total, date: $0.seen, live: nil, note: $0) }
+    }
+
+    /// The stores with a price, cheapest total first.
+    private func ranked(_ latest: [PriceNote]) -> [Shown] {
+        var stores = relevant
+        for note in latest {
+            if let merchant = Merchants.merchant(note.merchantID), !stores.contains(merchant) { stores.append(merchant) }
+        }
+        return stores.compactMap { shown($0, latest) }.sorted { ($0.total, $0.merchant.id) < ($1.total, $1.merchant.id) }
+    }
+
+    /// What starts a new reading of the stores.
+    private var scanID: String {
+        "\(key)|\(includeUsed)|\(hiddenMerchants)|\(livePrices)"
+    }
+
+    private func scan(force: Bool = false) async {
+        if livePrices {
+            await scanner.scan(
+                search: search, query: searchQuery, merchants: relevant,
+                engine: engine, understanding: understanding, product: product, storage: storage, colour: colour,
+                store: store, force: force
+            )
+        }
+        guard autoRefresh || force, !Task.isCancelled else { return }
+        // The prices noted on a product page, in the stores whose search said nothing.
+        let hourAgo = Date.now.addingTimeInterval(force ? 0 : -3600)
+        let stale = store.pages(for: key).filter { note in
+            note.seen < hourAgo && Merchants.merchant(note.merchantID).map { scanner.price(key, $0) == nil } ?? true
+        }
+        await refresher.refresh(stale, into: store)
     }
 
     var body: some View {
         let latest = store.latest(for: key)
+        let ranked = self.ranked(latest)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
@@ -100,29 +151,27 @@ struct ResultView: View {
                     engine: engine, understanding: understanding, product: product,
                     storage: storage, colour: colour
                 )
-                if let best = latest.first { bestCard(best, latest: latest) }
-                stores(latest)
+                if let best = ranked.first { bestCard(best, ranked: ranked) }
+                stores(ranked)
                 history
-                if latest.first != nil { alert(latest[0]) }
+                if let best = ranked.first { alert(best.total) }
                 NotedPricesNote()
             }
             .padding()
-            .animation(.spring(duration: 0.5, bounce: 0.25), value: latest)
+            .animation(.spring(duration: 0.5, bounce: 0.25), value: ranked)
             .animation(.snappy, value: key)
         }
         .background(Theme.background)
-        // The prices noted more than an hour ago are read again on their page.
-        .task(id: key) {
-            guard autoRefresh else { return }
-            let hourAgo = Date.now.addingTimeInterval(-3600)
-            await refresher.refresh(store.pages(for: key).filter { $0.seen < hourAgo }, into: store)
-        }
+        // The prices are read in the stores when the page opens, and again when the
+        // variant or the stores change.
+        .task(id: scanID) { await scan() }
         .navigationTitle(product?.brand ?? t.results)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     withAnimation(.spring) { store.toggleFavorite(search) }
+                    if store.isFavorite(key) { keepLivePrices() }
                 } label: {
                     Image(systemName: store.isFavorite(key) ? "heart.fill" : "heart")
                         .foregroundStyle(store.isFavorite(key) ? Theme.coral : Color.primary)
@@ -154,8 +203,18 @@ struct ResultView: View {
         }
     }
 
+    /// A product followed keeps the prices read as the start of its history.
+    private func keepLivePrices() {
+        for merchant in relevant {
+            if let live = scanner.price(key, merchant) {
+                store.saw(search, merchant: merchant, cents: live.cents, pageURL: live.url)
+            }
+        }
+    }
+
+    /// Opens the listing whose price was read, else the store's search.
     private func open(_ merchant: Merchant) {
-        guard let url = merchant.searchURL(for: searchQuery) else { return }
+        guard let url = scanner.price(key, merchant)?.url ?? merchant.searchURL(for: searchQuery) else { return }
         if openInApp {
             visited = merchant
             visit = Visit(merchant: merchant, url: url)
@@ -258,46 +317,59 @@ struct ResultView: View {
         }
     }
 
-    private func bestCard(_ best: PriceNote, latest: [PriceNote]) -> some View {
+    private func bestCard(_ best: Shown, ranked: [Shown]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: t.lowestTotal).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: best.live == nil ? t.lowestTotal : t.liveBest).font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: best.total.euros)
                         .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
                 }
                 Spacer()
-                if let merchant = Merchants.merchant(best.merchantID) {
-                    Text(verbatim: merchant.name)
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.mint, in: Capsule())
-                        .foregroundStyle(.black)
-                }
+                Text(verbatim: best.merchant.name)
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.mint, in: Capsule())
+                    .foregroundStyle(.black)
             }
-            if let highest = latest.last, highest.total > best.total {
+            if let live = best.live {
+                // The listing the price is the price of.
+                Text(verbatim: live.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+            }
+            if let highest = ranked.last, highest.total > best.total {
                 Label {
-                    Text(verbatim: "\(t.saving) : \((highest.total - best.total).euros)")
+                    Text(verbatim: "\(t.saving) : \((highest.total - best.total).euros) · \(String(format: t.liveCount, ranked.count))")
                 } icon: {
                     Image(systemName: "arrow.down.circle.fill")
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mint)
             }
-            Text(verbatim: String(
-                format: best.checked == nil ? t.notedOn : t.checkedOn,
-                best.seen.formatted(date: .abbreviated, time: .shortened)
-            ))
+            Text(verbatim: seen(best))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .card(highlight: Theme.mint)
     }
 
-    private func stores(_ latest: [PriceNote]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    /// "Lu sur le site il y a 2 minutes", "Noté le 27 nov. à 21:40".
+    private func seen(_ price: Shown) -> String {
+        if price.live != nil {
+            return String(format: t.liveReadOn, price.date.formatted(.relative(presentation: .named)))
+        }
+        let day = price.date.formatted(date: .abbreviated, time: .shortened)
+        return String(format: price.note?.checked == nil ? t.notedOn : t.checkedOn, day)
+    }
+
+    private func stores(_ ranked: [Shown]) -> some View {
+        // The stores with a price first, cheapest first, then the others.
+        let priced = ranked.map(\.merchant)
+        let merchants = priced + relevant.filter { !priced.contains($0) }
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(verbatim: t.storesOnline).font(.title3.weight(.bold))
                 Spacer()
@@ -305,7 +377,7 @@ struct ResultView: View {
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            Text(verbatim: t.storesHint)
+            Text(verbatim: livePrices ? t.storesHint : t.askPriceFooter)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Toggle(t.includeUsed, isOn: $includeUsed)
@@ -313,16 +385,17 @@ struct ResultView: View {
                 .tint(Theme.accent)
             refreshButton
             VStack(spacing: 8) {
-                ForEach(Array(merchants.enumerated()), id: \.element.id) { rank, merchant in
-                    let note = latest.first { $0.merchantID == merchant.id }
+                ForEach(merchants) { merchant in
+                    let price = ranked.first { $0.merchant == merchant }
                     MerchantRow(
-                        merchant: merchant, note: note,
-                        best: note != nil && rank == 0,
+                        merchant: merchant, state: scanner.state(key, merchant),
+                        total: price?.total, date: price?.date, note: price?.note,
+                        best: price != nil && merchant == ranked.first?.merchant,
                         open: { open(merchant) },
                         edit: { noting = merchant }
                     )
                     .contextMenu {
-                        if note != nil {
+                        if price?.note != nil {
                             Button(role: .destructive) {
                                 withAnimation { store.removeNotes(for: key, merchantID: merchant.id) }
                             } label: {
@@ -336,24 +409,29 @@ struct ResultView: View {
         .haptic(includeUsed)
     }
 
-    /// Reads again the product pages the prices were noted on.
+    /// Reads the stores again; while they are read, how far the reading is.
     @ViewBuilder private var refreshButton: some View {
-        let pages = store.pages(for: key)
-        if !pages.isEmpty {
-            Button {
-                Task { await refresher.refresh(pages, into: store) }
-            } label: {
-                if refresher.running {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text(verbatim: String(format: t.refreshing, min(refresher.done + 1, refresher.total), refresher.total))
-                    }
-                } else {
-                    Label(t.refresh, systemImage: "arrow.clockwise")
-                }
+        if let progress = scanner.progress(key) {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(verbatim: String(format: t.liveReading, min(progress.done + 1, progress.total), progress.total))
             }
             .font(.subheadline.weight(.semibold))
-            .disabled(refresher.running)
+            .foregroundStyle(.secondary)
+        } else if refresher.running {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(verbatim: String(format: t.refreshing, min(refresher.done + 1, refresher.total), refresher.total))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        } else if livePrices || !store.pages(for: key).isEmpty {
+            Button {
+                Task { await scan(force: true) }
+            } label: {
+                Label(t.refresh, systemImage: "arrow.clockwise")
+            }
+            .font(.subheadline.weight(.semibold))
         }
     }
 
@@ -383,12 +461,12 @@ struct ResultView: View {
         }
     }
 
-    private func alert(_ best: PriceNote) -> some View {
+    private func alert(_ best: Int) -> some View {
         let target = store.target(for: key)
-        let reached = store.reached(key)
-        let step = best.total < 10_000 ? 100 : 500
-        let lower = Double(max(best.total / 2 / step * step, step))
-        let upper = Double((best.total * 11 / 10 / step + 1) * step)
+        let reached = target.map { best <= $0 } ?? false
+        let step = best < 10_000 ? 100 : 500
+        let lower = Double(max(best / 2 / step * step, step))
+        let upper = Double((best * 11 / 10 / step + 1) * step)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label(t.alertTitle, systemImage: reached ? "bell.badge.fill" : "bell")
@@ -399,8 +477,9 @@ struct ResultView: View {
                     get: { target != nil },
                     set: { on in
                         withAnimation(.spring) {
-                            store.setTarget(on ? best.total * 9 / 10 / step * step : nil, for: search)
+                            store.setTarget(on ? best * 9 / 10 / step * step : nil, for: search)
                         }
+                        if on { keepLivePrices() }
                     }
                 ))
                 .labelsHidden()
@@ -438,15 +517,37 @@ struct ResultView: View {
     }
 }
 
-/// A store: a tap opens its search for the request; the price seen there is noted on
-/// the right.
+/// A store: the price read on its site (or noted there), with the listing it is the
+/// price of. A tap opens that listing, else the store's search for the request; the
+/// price seen there is noted on the right.
 private struct MerchantRow: View {
     let merchant: Merchant
+    /// What reading the store's page gave, once it was read.
+    let state: PriceScanner.State?
+    let total: Int?
+    let date: Date?
     let note: PriceNote?
     let best: Bool
     let open: () -> Void
     let edit: () -> Void
     private let t = Strings.current
+
+    private var live: LivePrice? {
+        if case .found(let price)? = state { return price }
+        return nil
+    }
+
+    private var reading: Bool {
+        state == .waiting || state == .reading
+    }
+
+    /// Under the name: the listing read, else why there is no price, else the store.
+    private var detail: String {
+        if let live { return live.title }
+        if total == nil, state == .refused { return t.liveRefused }
+        if total == nil, state == .nothing { return t.liveNothing }
+        return "\(merchant.kind.label) · \(merchant.domain)"
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -465,26 +566,31 @@ private struct MerchantRow: View {
                                     .foregroundStyle(.black)
                             }
                         }
-                        Text(verbatim: "\(merchant.kind.label) · \(merchant.domain)")
+                        Text(verbatim: detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .foregroundStyle(total == nil && state == .refused ? Theme.amber : Color.secondary)
+                            .lineLimit(live == nil ? 1 : 2)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 4)
-                    if note == nil {
-                        // "See the price" where there is room, an arrow elsewhere.
-                        ViewThatFits(in: .horizontal) {
-                            Label(t.seePrice, systemImage: "arrow.up.right")
-                                .labelStyle(.titleAndIcon)
-                                .font(.caption.weight(.bold))
-                                .lineLimit(1)
-                                .fixedSize()
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(Theme.accent.opacity(0.18), in: Capsule())
-                            Image(systemName: "arrow.up.right").font(.footnote.weight(.bold))
+                    if total == nil {
+                        if reading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            // "See the price" where there is room, an arrow elsewhere.
+                            ViewThatFits(in: .horizontal) {
+                                Label(t.seePrice, systemImage: "arrow.up.right")
+                                    .labelStyle(.titleAndIcon)
+                                    .font(.caption.weight(.bold))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(Theme.accent.opacity(0.18), in: Capsule())
+                                Image(systemName: "arrow.up.right").font(.footnote.weight(.bold))
+                            }
+                            .foregroundStyle(Theme.accent)
                         }
-                        .foregroundStyle(Theme.accent)
                     }
                 }
                 .contentShape(Rectangle())
@@ -493,19 +599,28 @@ private struct MerchantRow: View {
             .accessibilityHint(t.openStore)
 
             Button(action: edit) {
-                if let note {
+                if let total, let date {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(verbatim: note.total.euros)
+                        Text(verbatim: total.euros)
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(best ? Theme.mint : Color.primary)
                             .contentTransition(.numericText())
-                        Text(verbatim: note.shippingCents == 0 ? t.shippingFree : "\(note.cents.euros) + \(note.shippingCents.euros)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        if let live {
+                            // A listing that is not quite the variant asked says so.
+                            if live.relation != .exact {
+                                Text(verbatim: live.relation == .otherColour ? t.relOtherColour : t.relUnspecified)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.amber)
+                            }
+                        } else if let note {
+                            Text(verbatim: note.shippingCents == 0 ? t.shippingFree : "\(note.cents.euros) + \(note.shippingCents.euros)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                         // When the price was last seen to be true: old ones stand out.
-                        Text(verbatim: note.seen.formatted(.relative(presentation: .named)))
+                        Text(verbatim: date.formatted(.relative(presentation: .named)))
                             .font(.caption2)
-                            .foregroundStyle(note.seen < Date.now.addingTimeInterval(-7 * 86400) ? Theme.amber : Color.secondary)
+                            .foregroundStyle(date < Date.now.addingTimeInterval(-7 * 86400) ? Theme.amber : Color.secondary)
                     }
                 } else {
                     Label(t.notePrice, systemImage: "plus.circle.fill")

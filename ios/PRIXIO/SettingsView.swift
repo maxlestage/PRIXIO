@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.openPrices) private var openPrices = true
     @AppStorage(Prefs.maxAge) private var maxAge = 90
     @AppStorage(Prefs.autoRefresh) private var autoRefresh = true
+    @AppStorage(Prefs.livePrices) private var livePrices = true
     @State private var confirmErase = false
     private let t = Strings.current
 
@@ -27,6 +28,14 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle(isOn: $livePrices) {
+                        Label(t.liveToggle, systemImage: "bolt.horizontal.circle")
+                    }
+                } footer: {
+                    Text(verbatim: t.liveFooter)
+                }
+
                 Section {
                     Toggle(isOn: $openPrices) {
                         Label(t.openToggle, systemImage: "checkmark.seal")

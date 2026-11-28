@@ -1,7 +1,7 @@
 import Foundation
 
 /// A real store: its name, and the address of its own search for a request. PRIXIO
-/// opens that page; it does not copy the store's prices.
+/// opens that page, for the person or to read the prices it shows.
 public struct Merchant: Hashable, Identifiable, Sendable {
     public enum Kind: String, Sendable {
         /// Sells nearly everything.
@@ -84,7 +84,7 @@ public enum Merchants {
         make("boulanger", "Boulanger", "boulanger.com", .specialist, "https://www.boulanger.com/resultats?tr={q}",
              categories: tech.union(["appliances", "beauty"])),
         make("ldlc", "LDLC", "ldlc.com", .specialist, "https://www.ldlc.com/recherche/{q}/", .percent, categories: tech),
-        make("rueducommerce", "Rue du Commerce", "rueducommerce.fr", .specialist, "https://www.rueducommerce.fr/r/{q}.html", .percent,
+        make("rueducommerce", "Rue du Commerce", "rueducommerce.fr", .specialist, "https://www.rueducommerce.fr/recherche/{q}", .percent,
              categories: tech.union(["appliances"])),
         make("decathlon", "Decathlon", "decathlon.fr", .specialist, "https://www.decathlon.fr/search?Ntt={q}", categories: ["sport"],
              brands: ["decathlon"]),
@@ -99,7 +99,6 @@ public enum Merchants {
         // Nearly everything.
         make("amazon", "Amazon", "amazon.fr", .general, "https://www.amazon.fr/s?k={q}"),
         make("cdiscount", "Cdiscount", "cdiscount.com", .general, "https://www.cdiscount.com/search/10/{q}.html"),
-        make("rakuten", "Rakuten", "fr.shopping.rakuten.com", .general, "https://fr.shopping.rakuten.com/search/{q}"),
         make("carrefour", "Carrefour", "carrefour.fr", .general, "https://www.carrefour.fr/s?q={q}"),
         make("leclerc", "E.Leclerc", "e.leclerc", .general, "https://www.e.leclerc/recherche?q={q}"),
         make("auchan", "Auchan", "auchan.fr", .general, "https://www.auchan.fr/recherche?text={q}"),
