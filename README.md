@@ -136,6 +136,13 @@ Apple ce qu'elle fait des données (`ios/PRIXIO/PrivacyInfo.xcprivacy`) et sa po
 confidentialité est celle du site (`/{langue}/privacy/`), dont l'adresse est donnée à App
 Store Connect par le workflow TestFlight.
 
+Une annonce n'est gardée que si elle vend le produit lui-même : le début de son titre dit ce
+qui est vendu (« Jeu vidéo Xbox Series X… », « Coque iPhone… », « Manette pour PS5 »), et un
+test passe les 456 produits du catalogue au crible de ce qui se vend autour d'eux (jeux,
+coques, pièces, packs, abonnements) : aucun de ces pièges n'est accepté. En second filet, un
+prix lu très loin de ceux des autres boutiques est signalé « à vérifier » et n'est jamais le
+meilleur prix.
+
 Le neuf et le reconditionné ou l'occasion sont deux listes distinctes, jamais mélangées :
 chacune a ses boutiques, son meilleur prix, son historique et son alerte.
 

@@ -105,6 +105,7 @@ struct Strings {
     let liveNothing: String
     let liveRefused: String
     let liveUnavailable: String
+    let liveDoubtful: String
     let liveUnconfirmed: String
     let liveSoldBy: String
     let liveShipping: String
@@ -303,6 +304,7 @@ struct Strings {
         liveNothing: "Prix non lu : ouvrez la boutique",
         liveRefused: "Lecture refusée par le site : ouvrez-le",
         liveUnavailable: "Indisponible",
+        liveDoubtful: "Prix très éloigné des autres : à vérifier",
         liveUnconfirmed: "À vérifier sur le site",
         liveSoldBy: "vendu par %@",
         liveShipping: "+ %@ de livraison",
@@ -494,6 +496,7 @@ struct Strings {
         liveNothing: "Price not read: open the store",
         liveRefused: "The site refuses to be read: open it",
         liveUnavailable: "Out of stock",
+        liveDoubtful: "Price far from the others: check it",
         liveUnconfirmed: "To check on the site",
         liveSoldBy: "sold by %@",
         liveShipping: "+ %@ shipping",
@@ -685,6 +688,7 @@ struct Strings {
         liveNothing: "Precio no leído: abre la tienda",
         liveRefused: "El sitio no deja leerlo: ábrelo",
         liveUnavailable: "Agotado",
+        liveDoubtful: "Precio muy distinto de los demás: compruébalo",
         liveUnconfirmed: "Por comprobar en el sitio",
         liveSoldBy: "vendido por %@",
         liveShipping: "+ %@ de envío",

@@ -88,6 +88,7 @@ T = [
     ("liveNothing", "Prix non lu : ouvrez la boutique", "Price not read: open the store", "Precio no leído: abre la tienda"),
     ("liveRefused", "Lecture refusée par le site : ouvrez-le", "The site refuses to be read: open it", "El sitio no deja leerlo: ábrelo"),
     ("liveUnavailable", "Indisponible", "Out of stock", "Agotado"),
+    ("liveDoubtful", "Prix très éloigné des autres : à vérifier", "Price far from the others: check it", "Precio muy distinto de los demás: compruébalo"),
     ("liveUnconfirmed", "À vérifier sur le site", "To check on the site", "Por comprobar en el sitio"),
     ("liveSoldBy", "vendu par %@", "sold by %@", "vendido por %@"),
     ("liveShipping", "+ %@ de livraison", "+ %@ shipping", "+ %@ de envío"),

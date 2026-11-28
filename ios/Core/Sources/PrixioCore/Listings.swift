@@ -57,7 +57,7 @@ public enum Wanted: Sendable {
 /// A listing that is not known to be the product is left out: no price is better than
 /// the price of something else.
 public final class ListingReader {
-    private let engine: Engine
+    let engine: Engine
     private let product: Product?
     private let storage: String?
     private let colour: String?
@@ -66,6 +66,23 @@ public final class ListingReader {
     private let namedStorage: [String]
     private let asked: Set<String>
     private let condition: Condition?
+    /// Whether the request asks for something that goes with the product ("coque iPhone
+    /// 17"): then the words around its name are what is asked.
+    private let asksAround: Bool
+    /// The ways the product's own kind is named: "coque de telephone" for a case.
+    private let ownNames: [[String]]
+
+    /// The words of a title that name the product's own kind, as whole names: the
+    /// "support" of "support telephone voiture", not the one of "support mural".
+    private func ownWords(in words: [String]) -> Set<String> {
+        var found: Set<String> = []
+        for name in ownNames where name.count <= words.count {
+            for start in 0...(words.count - name.count) where Array(words[start..<(start + name.count)]) == name {
+                found.formUnion(name)
+            }
+        }
+        return found
+    }
     private var readings: [String: Reading] = [:]
 
     public init(engine: Engine, understanding: Understanding, product: Product?, storage: String?, colour: String?) {
@@ -77,6 +94,18 @@ public final class ListingReader {
         namedStorage = understanding.storage.map(Words.normalize) ?? []
         asked = Set(understanding.tokens).union(product.map { Words.normalize($0.fullName) } ?? [])
         condition = understanding.condition
+        if let product {
+            let own = engine.kinds.kinds(like: product.type)
+            let words = understanding.tokens
+            let name = Set(Words.normalize(product.fullName) + product.alias.flatMap(Words.normalize))
+            asksAround = words.indices.contains { index in
+                guard !name.contains(words[index]), let found = engine.kinds.kinds(in: words, at: index) else { return false }
+                return found.kinds.isDisjoint(with: own)
+            } || !Self.accessories.isDisjoint(with: Set(words).subtracting(name))
+        } else {
+            asksAround = false
+        }
+        ownNames = (product.flatMap { engine.lexicon.typeWords[$0.type] } ?? []).map { $0.split(separator: " ").map(String.init) }
     }
 
     /// What is sold for a product, not the product: "Coque pour iPhone 17 Pro Max".
@@ -87,6 +116,8 @@ public final class ListingReader {
         "case", "cover", "funda", "fundas", "protector", "charger", "strap", "stand", "skin", "sticker",
         "compatible", "compatibles", "pack", "accessoire", "accessoires", "piece", "pieces", "reparation",
         "manette", "station", "dock", "garantie", "assurance", "abonnement", "forfait",
+        "telecommande", "remote", "remplacement", "rechange", "replacement", "repuesto", "detachee", "detachees",
+        "notice", "manuel", "guide", "livre", "book", "poster", "figurine", "volant", "extension", "kit",
     ]
     private static let made: Set<String> = ["pour", "for", "para"]
 
@@ -127,8 +158,8 @@ public final class ListingReader {
         guard listing.cents > 0, listing.cents < 10_000_000 else { return nil }
         let read = reading(listing.title)
         let words = read.understanding.tokens
-        // Something made for the product, unless that is what is asked.
-        guard Self.accessories.intersection(words).subtracting(asked).isEmpty else { return nil }
+        // Something made for the product, unless that is what is asked, or what it is.
+        guard Self.accessories.intersection(words).subtracting(asked).subtracting(ownWords(in: words)).isEmpty else { return nil }
         if let first = words.firstIndex(where: { asked.contains($0) && $0.count > 2 }),
            words[..<first].contains(where: { Self.made.contains($0) }) {
             return nil
@@ -144,6 +175,9 @@ public final class ListingReader {
             return OpenPrices.closeness(named: named, storage: namedStorage, to: listing.title) == .exact ? .exact : nil
         }
         guard read.product?.id == product.id else { return nil }
+        // The words around its name say what is sold: the product, or a game, a case,
+        // a controller that goes with it.
+        guard asksAround || verdict(on: listing.title, product: product, kinds: engine.kinds) == .product else { return nil }
         let saidStorage = self.storage(of: listing.title, product: product, read: read.storage)
         if let storage, let saidStorage, saidStorage != storage { return nil }
         if let colour, let said = read.colour, said != colour { return .otherColour }
@@ -212,6 +246,8 @@ public final class ListingReader {
             if wanted == .new, saysSecondHand(page.title) { return nil }
             if let product, let named = read.product {
                 guard named.id == product.id else { return nil }
+                // The page may say what the list did not: a game for the console.
+                guard asksAround || verdict(on: page.title, product: product, kinds: engine.kinds) == .product else { return nil }
                 let said = self.storage(of: page.title, product: product, read: read.storage)
                 if let storage, let said, said != storage { return nil }
                 if let colour, let other = read.colour, other != colour { relation = min(relation, .otherColour) }
@@ -249,5 +285,23 @@ public final class ListingReader {
     public static func refused(json: String) -> Bool {
         let answer = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
         return answer?["blocked"] as? Bool ?? false
+    }
+}
+
+/// A second look at the prices read in several stores for the same product: a price far
+/// from the others is the price of something else, whatever its listing says.
+public enum PriceCheck {
+    /// For each price, whether it is too far from the others to be trusted. With three
+    /// prices or more: under half of the median, or over twice the median. With two:
+    /// the lower one, when it is under 40 % of the other. One price alone is not doubted.
+    public static func doubtful(_ cents: [Int]) -> [Bool] {
+        let known = cents.filter { $0 > 0 }.sorted()
+        guard known.count >= 2 else { return cents.map { _ in false } }
+        if known.count == 2 {
+            let (low, high) = (known[0], known[1])
+            return cents.map { $0 == low && low * 5 < high * 2 }
+        }
+        let median = known.count % 2 == 1 ? known[known.count / 2] : (known[known.count / 2 - 1] + known[known.count / 2]) / 2
+        return cents.map { $0 > 0 && ($0 * 2 < median || $0 > median * 2) }
     }
 }

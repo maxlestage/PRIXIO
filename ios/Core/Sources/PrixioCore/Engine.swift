@@ -99,6 +99,8 @@ public final class Engine: Sendable {
     private let colourOf: [String: String]
     private let conditionOf: [String: Condition]
     private let generic: Set<String>
+    /// The words that name kinds of products, to read what a listing sells.
+    public let kinds: KindTable
 
     public enum LoadError: Error {
         case missing(String)
@@ -133,6 +135,7 @@ public final class Engine: Sendable {
         matcher = Matcher(products: catalog.products)
 
         generic = Set(catalog.lexicon.generic)
+        kinds = KindTable(lexicon: catalog.lexicon, products: catalog.products)
         var colourOf: [String: String] = [:]
         for (key, words) in catalog.lexicon.colourWords {
             for word in words { colourOf[word] = key }

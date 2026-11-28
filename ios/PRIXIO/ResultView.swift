@@ -109,6 +109,9 @@ struct ResultView: View {
         let date: Date
         let live: LivePrice?
         let note: PriceNote?
+        /// A price read on a site, far from the prices of the other stores: it may be
+        /// the price of something else.
+        var doubtful = false
     }
 
     private func shown(_ merchant: Merchant, _ latest: [PriceNote]) -> Shown? {
@@ -127,9 +130,15 @@ struct ResultView: View {
         for note in latest {
             if let merchant = Merchants.merchant(note.merchantID), !stores.contains(merchant) { stores.append(merchant) }
         }
-        // What is out of stock comes after what can be bought.
-        func rank(_ price: Shown) -> Int { price.live?.available == false ? 1 : 0 }
-        return stores.compactMap { shown($0, latest) }.sorted {
+        var prices = stores.compactMap { shown($0, latest) }
+        // A second look: a price read far from the others is doubted, and never the best.
+        let doubts = PriceCheck.doubtful(prices.map(\.total))
+        for index in prices.indices where doubts[index] && prices[index].live != nil {
+            prices[index].doubtful = true
+        }
+        // What is out of stock, or doubted, comes after what can be bought.
+        func rank(_ price: Shown) -> Int { price.live?.available == false || price.doubtful ? 1 : 0 }
+        return prices.sorted {
             (rank($0), $0.total, $0.merchant.id) < (rank($1), $1.total, $1.merchant.id)
         }
     }
@@ -386,7 +395,7 @@ struct ResultView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
             }
-            if let highest = ranked.last, highest.total > best.total {
+            if let highest = ranked.last(where: { !$0.doubtful }), highest.total > best.total {
                 Label {
                     Text(verbatim: "\(t.saving) : \((highest.total - best.total).euros) · \(String(format: t.liveCount, ranked.count))")
                 } icon: {
@@ -433,6 +442,7 @@ struct ResultView: View {
                     MerchantRow(
                         merchant: merchant, state: scanner.state(key, merchant),
                         total: price?.total, date: price?.date, note: price?.note,
+                        doubtful: price?.doubtful ?? false,
                         best: price != nil && merchant == ranked.first?.merchant,
                         open: { open(merchant) },
                         edit: { noting = merchant }
@@ -569,6 +579,8 @@ private struct MerchantRow: View {
     let total: Int?
     let date: Date?
     let note: PriceNote?
+    /// Its price is far from the prices of the other stores.
+    var doubtful = false
     let best: Bool
     let open: () -> Void
     let edit: () -> Void
@@ -651,12 +663,16 @@ private struct MerchantRow: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(verbatim: total.euros)
                             .font(.headline.monospacedDigit())
-                            .foregroundStyle(best ? Theme.mint : Color.primary)
+                            .foregroundStyle(best ? Theme.mint : doubtful ? Color.secondary : Color.primary)
                             .contentTransition(.numericText())
                         if let live {
                             // What the person must know before the price: out of stock,
                             // not quite the variant asked, or a price its page did not confirm.
-                            if live.available == false {
+                            if doubtful {
+                                Text(verbatim: t.liveDoubtful)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.coral)
+                            } else if live.available == false {
                                 Text(verbatim: t.liveUnavailable)
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(Theme.coral)
@@ -664,7 +680,7 @@ private struct MerchantRow: View {
                                 Text(verbatim: live.relation == .otherColour ? t.relOtherColour : t.relUnspecified)
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(Theme.amber)
-                            } else if !live.confirmed {
+                            } else if doubtful || !live.confirmed {
                                 Text(verbatim: t.liveUnconfirmed)
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(Theme.amber)

@@ -152,6 +152,24 @@ LISTING_NOISE = [
     "unlocked", "sim free", "libre", "nouveau", "new", "édition 2025", "pack", "officiel", "import",
 ]
 
+# Words a listing may put before or after the name of a product without saying what is
+# sold: offers of the moment, and words every product can carry.
+NEUTRAL = [
+    "black friday", "cyber monday", "promo", "promotion", "offre", "soldes", "exclu", "exclusivité", "exclusif",
+    "nouveauté", "nouveautés", "bon plan", "vente flash", "destockage", "déstockage", "top", "best seller",
+    "édition", "edition", "standard", "version", "modèle", "model", "modelo", "série", "series", "génération",
+    "generation", "gen", "original", "originale", "authentique", "neuf", "sous blister", "scellé",
+    "sans fil", "wireless", "connecté", "connectée", "smart", "premium", "noir", "blanc",
+]
+
+# Kinds of products a listing may name one for the other: a "smartphone" may be a
+# foldable one, a "console" a handheld one.
+KIND_GROUPS = [
+    ["phone", "foldable"], ["laptop", "desktop"], ["console", "handheld"], ["headphones", "earbuds"],
+    ["vacuum", "robotvac"], ["camera", "actioncam", "instant"], ["tablet", "ereader"], ["watch", "sportwatch", "tracker"],
+    ["sneakers", "running", "boots", "sandals"], ["tv", "projector"], ["speaker", "soundbar"],
+]
+
 # Screen sizes as listings write them, for phones, tablets and laptops.
 SCREENS = ['6,1"', '6,2"', '6,3"', "6,7 pouces", '6.9"', "6,1''", '11"', "13 pouces", '14"', "15,6 pouces", "6.7 inch", "6,5 pulgadas"]
 

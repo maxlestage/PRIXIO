@@ -34,6 +34,12 @@ public struct Lexicon: Codable, Sendable {
     /// Words that describe a kind of product, a colour or a condition, normalized: they
     /// name no product in particular.
     public let generic: [String]
+    /// Kind of product → every way it is named, in the three languages, normalized.
+    public let typeWords: [String: [String]]
+    /// Kinds a listing may name one for the other: a "smartphone" may be a foldable one.
+    public let kindGroups: [[String]]
+    /// Words that say nothing of what is sold: articles, offers, "5G", "neuf".
+    public let neutral: [String]
 }
 
 struct CatalogFile: Codable {

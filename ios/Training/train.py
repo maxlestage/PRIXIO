@@ -552,6 +552,15 @@ def main():
         ),
         "conditions": {key: sorted({" ".join(normalize(w)) for group in words for w in group}) for key, words in data.CONDITIONS.items()},
         "types": {key: {lang: value[1 + i][0] for i, lang in enumerate(LANGS)} for key, value in data.TYPES.items()},
+        # Every way a kind of product is named, in the three languages: what a listing
+        # starts with says what it sells.
+        "typeWords": {key: sorted({" ".join(normalize(w)) for group in value[1:] for w in group}) for key, value in data.TYPES.items()},
+        "kindGroups": [group for group in data.KIND_GROUPS if all(kind in data.TYPES for kind in group)],
+        # Words that say nothing of what is sold: articles, offers, "5G", "neuf".
+        "neutral": sorted(
+            {token for word in data.STOPWORDS + data.LISTING_NOISE + data.NEUTRAL + data.UNITS for token in normalize(word)}
+            | {token for words in data.CONDITIONS.values() for group in words for word in group for token in normalize(word)}
+        ),
     }
     with open(os.path.join(OUT, "catalog.json"), "w", encoding="utf-8") as out:
         json.dump({"products": catalog, "lexicon": lexicon}, out, ensure_ascii=False, separators=(",", ":"))

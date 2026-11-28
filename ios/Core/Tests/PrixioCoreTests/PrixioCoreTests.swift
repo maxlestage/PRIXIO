@@ -710,4 +710,112 @@ final class PrixioCoreTests: XCTestCase {
         XCTAssertEqual(reader.choose(from: page, wanted: .secondHand)?.listing.cents, 9_999)
         XCTAssertNil(reader.choose(from: [page[0]]))
     }
+
+    // MARK: - Every product of the catalog, and what is sold around it
+
+    /// For each product of the catalog: listings of the product itself, as stores write
+    /// them, are kept; listings of what is sold for it or with it are not.
+    func testEveryProductIsToldFromWhatIsSoldAroundIt() throws {
+        let engine = try Engine()
+        // What stores sell around a product, whatever the product.
+        let around: [(String) -> String] = [
+            { "Coque pour \($0) transparente" }, { "Coque \($0) silicone" }, { "Housse de protection \($0)" },
+            { "Verre trempé \($0)" }, { "Chargeur rapide \($0)" }, { "Câble USB-C compatible \($0)" },
+            { "Batterie de remplacement \($0)" }, { "Support mural \($0)" }, { "Pièce détachée \($0)" },
+            { "Extension de garantie 2 ans \($0)" }, { "\($0) + Coque offerte" }, { "Pack \($0) + accessoires" },
+            { "Sticker skin \($0)" }, { "Notice et guide \($0) livre" }, { "Poster officiel \($0)" },
+        ]
+        // What is sold for a thing other things are made for: named before or after it.
+        let hosted: [(String) -> String] = [
+            { "Jeu vidéo \($0) Hogwarts Legacy Standard" }, { "Hogwarts Legacy \($0)" },
+            { "Jeu \($0) Forza Horizon 5" }, { "Manette sans fil \($0)" }, { "\($0) - manette supplémentaire" },
+            { "Casque gaming pour \($0)" }, { "Disque dur externe \($0) 2 To" }, { "Abonnement 12 mois \($0)" },
+            { "Volant de course \($0)" }, { "Station de charge \($0)" }, { "EA Sports FC 26 \($0)" },
+            { "\($0) - Télécommande de remplacement" }, { "\($0) : écran de rechange" }, { "\($0) coque de protection" },
+            { "Dalle LCD \($0)" }, { "Clavier AZERTY \($0)" },
+        ]
+        // A console is sold with its games: their names come after its own.
+        let played: [(String) -> String] = [
+            { "\($0) Hogwarts Legacy Standard" }, { "\($0) Forza Horizon 5 Edition Standard" }, { "\($0) - Jeu Astro Bot" },
+        ]
+        var kept = 0, wanted = 0, wrong: [String] = [], missed: [String] = []
+        for product in engine.products {
+            let reading = engine.read(product.fullName)
+            guard reading.product?.id == product.id else { continue }
+            let reader = ListingReader(
+                engine: engine, understanding: reading.understanding, product: product,
+                storage: product.storages.first, colour: nil
+            )
+            func chosen(_ title: String) -> Bool {
+                reader.choose(from: [PrixioCore.Listing(title: title, cents: 10_000, url: nil)]) != nil
+            }
+            let kind = engine.lexicon.types[product.type]?["fr"] ?? ""
+            let storage = product.storages.first.map { " \($0)" } ?? ""
+            // The product itself, as stores write it.
+            let own = [
+                product.fullName + storage,
+                "\(kind.capitalized) \(product.fullName)\(storage)",
+                "\(product.brand.uppercased()) \(kind.capitalized) \(product.name)\(storage)",
+                "\(product.fullName)\(storage) - Neuf",
+                "Nouveau \(product.fullName)\(storage)",
+            ]
+            for title in own {
+                wanted += 1
+                if chosen(title) { kept += 1 } else { missed.append(title) }
+            }
+            // What is sold around it, unless the product is itself one of those things.
+            let rider = ["case", "charger", "controller", "game", "powerbank", "storage", "stylus", "tracker", "keyboard"].contains(product.type)
+            let host = ListingReader.hosts.contains(product.category) && !rider
+            let console = ["console", "handheld"].contains(product.type)
+            for make in around + (host ? hosted : []) + (console ? played : []) where !rider {
+                let title = make(product.fullName)
+                if chosen(title) { wrong.append(title) }
+            }
+        }
+        print("AUDIT kept \(kept)/\(wanted) own listings; \(wrong.count) wrong; \(missed.count) missed")
+        for title in wrong.prefix(60) { print("AUDIT WRONG  \(title)") }
+        for title in missed.prefix(60) { print("AUDIT MISSED \(title)") }
+        XCTAssertEqual(wrong, [], "something else was read as the product")
+        XCTAssertGreaterThanOrEqual(Double(kept) / Double(wanted), 0.95, "the product itself must be kept")
+    }
+
+    /// Carrefour's listing for "Xbox Series X 1 To" on 28 November 2026 was a game for
+    /// the console, at 26,40 €: the words before the name say what is sold.
+    func testAGameForAConsoleIsNotTheConsole() throws {
+        let reader = try reader("Microsoft Xbox Series X 1 To")
+        let game = "MICROSOFT Jeu Vidéo Xbox Series X Microsoft Hogwarts Legacy Standard"
+        XCTAssertNil(reader.choose(from: [listing(game, 26.40)]))
+        for title in [
+            "Hogwarts Legacy - Xbox Series X", "Xbox Series X Hogwarts Legacy Standard", "Jeu Xbox Series X Forza Horizon 5",
+            "EA Sports FC 26 Xbox Series X", "Manette Xbox Series X sans fil", "Xbox Series X + Forza Horizon 5",
+            "Abonnement Game Pass Ultimate 3 mois Xbox Series X", "Disque dur Seagate 2 To pour Xbox Series X",
+        ] {
+            XCTAssertNil(reader.choose(from: [listing(title, 49.99)]), title)
+        }
+        for title in [
+            "Console Microsoft Xbox Series X 1 To Noir", "Xbox Series X 1 To", "MICROSOFT Console Xbox Series X - 1To",
+            "Console de jeux Xbox Series X 1 To Noir Carbone", "Microsoft Xbox Series X 1TB Console",
+            "Console Xbox Series X Edition Standard 1 To",
+        ] {
+            XCTAssertNotNil(reader.choose(from: [listing(title, 549.99)]), title)
+        }
+        // Its page says the same: a game is not confirmed as the console.
+        let console = try XCTUnwrap(reader.choose(from: [listing("Xbox Series X 1 To", 549.99)]))
+        XCTAssertNil(reader.confirm(console, with: ProductPage(title: game, cents: 54_999)))
+    }
+
+    /// Seven stores, one at 26,40 € among consoles around 500 €: that one is doubted.
+    func testAPriceFarFromTheOthersIsDoubted() {
+        XCTAssertEqual(
+            PriceCheck.doubtful([2_640, 49_999, 54_999, 52_990, 79_995, 51_900, 54_900]),
+            [true, false, false, false, false, false, false]
+        )
+        XCTAssertEqual(PriceCheck.doubtful([49_999, 54_999, 129_900]), [false, false, true])
+        XCTAssertEqual(PriceCheck.doubtful([49_999, 54_999, 59_900]), [false, false, false])
+        // Two prices: the lower one, when the other is far above; one alone is not doubted.
+        XCTAssertEqual(PriceCheck.doubtful([2_640, 54_999]), [true, false])
+        XCTAssertEqual(PriceCheck.doubtful([44_999, 54_999]), [false, false])
+        XCTAssertEqual(PriceCheck.doubtful([2_640]), [false])
+        XCTAssertEqual(PriceCheck.doubtful([]), [])
+    }
 }
