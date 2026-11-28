@@ -1,7 +1,8 @@
 """TestFlight through the App Store Connect API.
 
     python testflight.py key            writes the .p8 key for xcodebuild, prints its path
-    python testflight.py app            finds the app of BUNDLE_ID (output: app_id)
+    python testflight.py app            finds the app of BUNDLE_ID (output: app_id) and
+                                        gives it the address of its privacy policy
     python testflight.py testers        waits until build BUILD_NUMBER of APP_ID is
                                         processed, then gives it to the internal testers
 """
@@ -37,6 +38,52 @@ def app():
     found = apps[0]
     print(f"App {found['attributes']['name']} ({found['id']}) uses {bundle}.")
     output("app_id", found["id"])
+    privacy(found["id"])
+
+
+# The privacy policy of the app, on the site (GitHub Pages: always up), in the language
+# of each localization of the App Store page.
+PRIVACY = "https://maxlestage.github.io/PRIXIO/{lang}/privacy/"
+
+
+def privacy(app_id):
+    """Sets the privacy policy address of the App Store page, which Apple asks for
+    before a review. Never stops the workflow: a TestFlight build does not need it."""
+    status, payload = call("GET", f"/apps/{app_id}/appInfos?fields[appInfos]=state,appStoreState")
+    if status != 200:
+        print(f"::warning::Privacy policy not set: App Store Connect answered {status}: {errors(payload)}")
+        return
+    done = []
+    for info in payload.get("data", []):
+        status, localizations = call(
+            "GET",
+            f"/appInfos/{info['id']}/appInfoLocalizations?fields[appInfoLocalizations]=locale,privacyPolicyUrl",
+        )
+        if status != 200:
+            continue
+        for localization in localizations.get("data", []):
+            locale = localization["attributes"].get("locale") or ""
+            lang = locale[:2] if locale[:2] in ("fr", "en", "es") else "en"
+            url = PRIVACY.format(lang=lang)
+            if localization["attributes"].get("privacyPolicyUrl") == url:
+                done.append(f"{locale} (already)")
+                continue
+            body = {
+                "data": {
+                    "type": "appInfoLocalizations",
+                    "id": localization["id"],
+                    "attributes": {"privacyPolicyUrl": url},
+                }
+            }
+            status, answer = call("PATCH", f"/appInfoLocalizations/{localization['id']}", body)
+            if status == 200:
+                done.append(locale)
+            else:
+                # A page already published is changed with its next version.
+                print(f"::warning::Privacy policy of {locale} not set ({status}): {errors(answer)}")
+    if done:
+        print(f"Privacy policy: {', '.join(done)}.")
+        summary([f"Privacy policy: {', '.join(done)}"])
 
 
 def find_build(app_id, number):

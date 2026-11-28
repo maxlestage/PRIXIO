@@ -208,6 +208,7 @@ struct Strings {
     let privacyDevice: String
     let privacyNone: String
     let website: String
+    let privacyPolicy: String
     let credits: String
     let creditsBy: String
     let creditsSwift: String
@@ -404,6 +405,7 @@ struct Strings {
         privacyDevice: "Les modèles lisent vos recherches sur votre iPhone",
         privacyNone: "Aucun compte, aucun traceur, aucune publicité",
         website: "Site web de PRIXIO",
+        privacyPolicy: "Politique de confidentialité",
         credits: "Crédits",
         creditsBy: "Conçu et développé par",
         creditsSwift: "Application écrite en Swift",
@@ -593,6 +595,7 @@ struct Strings {
         privacyDevice: "The models read your searches on your iPhone",
         privacyNone: "No account, no tracker, no ads",
         website: "PRIXIO website",
+        privacyPolicy: "Privacy policy",
         credits: "Credits",
         creditsBy: "Designed and developed by",
         creditsSwift: "App written in Swift",
@@ -782,6 +785,7 @@ struct Strings {
         privacyDevice: "Los modelos leen tus búsquedas en tu iPhone",
         privacyNone: "Sin cuenta, sin rastreadores, sin publicidad",
         website: "Sitio web de PRIXIO",
+        privacyPolicy: "Política de privacidad",
         credits: "Créditos",
         creditsBy: "Diseñado y desarrollado por",
         creditsSwift: "Aplicación escrita en Swift",

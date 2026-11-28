@@ -131,6 +131,11 @@ python3 ios/Training/train.py   # réécrit ios/Core/Sources/PrixioCore/Resource
 python3 ios/Tools/strings.py    # réécrit ios/PRIXIO/Strings.swift
 ```
 
+Les pages lues en arrière-plan sur l'iPhone s'ouvrent en navigation privée. L'app déclare à
+Apple ce qu'elle fait des données (`ios/PRIXIO/PrivacyInfo.xcprivacy`) et sa politique de
+confidentialité est celle du site (`/{langue}/privacy/`), dont l'adresse est donnée à App
+Store Connect par le workflow TestFlight.
+
 Le neuf et le reconditionné ou l'occasion sont deux listes distinctes, jamais mélangées :
 chacune a ses boutiques, son meilleur prix, son historique et son alerte.
 
@@ -151,10 +156,12 @@ l'app affiche viennent de quatre endroits :
   - `GET /api/product?url=…` : la fiche d'un produit d'une de ces boutiques (prix, stock,
     livraison, vendeur, code-barres, note).
 
-  Il dit qui il est (`User-Agent: PRIXIO/…`), ne lit que sur demande d'une recherche, une
-  page à la fois par boutique, deux secondes d'écart, garde chaque réponse une demi-heure et
-  laisse tranquille six heures une boutique qui refuse : rien n'y contourne un refus, et ce
-  n'est pas un aspirateur de catalogues. En ligne de commande :
+  Il dit qui il est (`User-Agent: PRIXIO/…`), suit le `robots.txt` de chaque site (une page
+  que le site réserve aux humains n'est pas demandée : statut `excluded`), ne lit que sur
+  demande d'une recherche, une page à la fois par boutique, deux secondes d'écart, garde
+  chaque réponse une demi-heure et laisse tranquille six heures une boutique qui refuse :
+  rien n'y contourne un refus, et ce n'est pas un aspirateur de catalogues. En ligne de
+  commande :
 
   ```sh
   cargo run -- prices "iphone 17 pro max 256 go" --pages 3 ldlc leclerc   # --json pour du JSON

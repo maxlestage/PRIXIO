@@ -467,7 +467,7 @@ pub static ES: Texts = Texts {
         "Indicar cuándo una oferta está patrocinada",
         "Separar las recomendaciones comerciales de los resultados neutrales",
     ],
-    trust_note: "No todos los comercios abren sus precios: PRIXIO se apoya únicamente en fuentes autorizadas (API, feeds de socios, programas de afiliación) y muestra la cobertura real de sus comparaciones.",
+    trust_note: "No se inventa ningún precio: PRIXIO lee los precios en las páginas públicas de las tiendas en el momento de tu búsqueda, los confirma en la ficha del producto, los completa con Open Prices y con los precios que anotas, y fecha cada uno. Lo nuevo y lo reacondicionado nunca se mezclan, y no se muestra ningún precio de más de seis meses.",
 
     pricing: Section {
         label: "Planes",
@@ -547,11 +547,11 @@ pub static ES: Texts = Texts {
         ),
         (
             "¿Qué comercios se comparan?",
-            "PRIXIO aspira a cubrir el mayor número posible de tiendas en línea y distribuidores. Las integraciones dependen de los accesos que autorice cada comercio: la cobertura real se mostrará siempre en la aplicación.",
+            "Las grandes tiendas en línea francesas: especialistas (Fnac, Darty, Boulanger, LDLC…), generalistas (Amazon, Cdiscount, E.Leclerc, Auchan…), tiendas de las marcas y de reacondicionados. Algunas no dejan que se las lea automáticamente: la aplicación lo indica, y su precio queda por ver abriendo la tienda.",
         ),
         (
             "¿De dónde salen los precios?",
-            "Únicamente de fuentes autorizadas: API, feeds de socios y programas de afiliación. Cada precio va acompañado de su fecha de verificación.",
+            "De las páginas de las tiendas, leídas en tu iPhone en el momento de tu búsqueda y confirmadas después en la ficha del producto; de Open Prices, la base abierta de precios vistos en tiendas; y de los precios que anotas. Cada precio lleva su fecha. El servidor de PRIXIO, que completa la lectura, respeta el archivo robots.txt de cada sitio.",
         ),
         (
             "¿Cómo gana dinero PRIXIO?",
@@ -613,35 +613,43 @@ pub static ES: Texts = Texts {
         "100\u{a0}% Rust",
     ],
 
-    legal_updated: "Última actualización: 27 de noviembre de 2026",
+    legal_updated: "Última actualización: 28 de noviembre de 2026",
     legal_back: "Volver al inicio",
     privacy: Legal {
         title: "Política de privacidad",
-        intro: "Esta página explica qué datos trata este sitio de presentación: casi ninguno. La aplicación PRIXIO tendrá su propia política, que se publicará aquí antes de su lanzamiento.",
+        intro: "Esta página explica qué datos tratan este sitio y la aplicación PRIXIO para iPhone: lo menos posible, y nada que permita identificarte.",
         sections: &[
             (
                 "Sin cuenta, sin formularios",
-                "Este sitio no ofrece registro ni formularios. No nos transmites ningún dato personal al consultarlo.",
+                "Ni el sitio ni la aplicación piden una cuenta, una dirección de correo o un número de teléfono. No nos transmites ningún dato personal al usarlos.",
             ),
             (
                 "Sin cookies, sin rastreadores",
-                "El sitio no instala ninguna cookie y no integra ninguna herramienta de medición de audiencia, ninguna publicidad ni ningún contenido de redes sociales. Las fuentes y las imágenes proceden del propio sitio: no se envía ninguna petición a terceros.",
+                "El sitio no instala cookies y no incluye herramientas de medición de audiencia, publicidad ni contenido de redes sociales. La aplicación no contiene publicidad, herramientas de medición ni rastreadores, y no sigue tu actividad en otras aplicaciones.",
             ),
             (
-                "Almacenamiento en tu dispositivo",
-                "Para funcionar sin conexión, el sitio guarda sus propias páginas y archivos en la caché de tu navegador (service worker). Estos archivos permanecen en tu dispositivo; puedes eliminarlos en cualquier momento desde los ajustes del navegador.",
+                "Lo que se queda en tu iPhone",
+                "Tus favoritos, los precios que anotas, tus alertas, tus búsquedas recientes y tus ajustes se guardan solo en tu iPhone; no tenemos ninguna copia. Los modelos que leen tus búsquedas funcionan en el iPhone. Puedes borrarlo todo en Ajustes, apartado Datos. El sitio guarda sus propias páginas en la caché de tu navegador para funcionar sin conexión.",
+            ),
+            (
+                "Lo que sale de tu iPhone",
+                "Para encontrar precios, el texto de tu búsqueda (el producto y su variante, por ejemplo «iPhone 17 Pro Max 256 GB») se envía a Open Prices (prices.openfoodfacts.org), la base abierta de precios vistos en tiendas, y al servidor de PRIXIO, que lee por ti las tiendas que lo permiten. No lo acompaña ningún identificador, ubicación ni contacto. Puedes desactivar ambos envíos en Ajustes, apartado Precios en directo.",
+            ),
+            (
+                "Las tiendas",
+                "Para leer sus precios, la aplicación abre en tu iPhone la página de búsqueda de las tiendas y la ficha del producto, como lo haría tu navegador: la tienda recibe esa petición y la dirección IP de tu conexión. Estas páginas, leídas en segundo plano, se abren en navegación privada: sus cookies se olvidan al momento. Una tienda que abres tú mismo se muestra como en un navegador y aplica su propia política de privacidad.",
             ),
             (
                 "Registros técnicos del proveedor de alojamiento",
-                "Como en cualquier sitio web, los servidores del proveedor de alojamiento tratan tu dirección IP y cierta información técnica (navegador, página solicitada) durante el tiempo necesario para responderte y garantizar la seguridad del servicio. No utilizamos estos registros para identificarte.",
+                "Como cualquier servicio en línea, los servidores de los proveedores de alojamiento (GitHub Pages para el sitio, Heroku para el servidor de PRIXIO) tratan tu dirección IP y la página solicitada, que contiene tu búsqueda cuando la aplicación consulta el servidor, el tiempo necesario para responder y garantizar la seguridad del servicio. Estos registros se borran al cabo de unos días; no los usamos para identificarte ni para crear un perfil.",
             ),
             (
                 "Tus derechos",
-                "De conformidad con el RGPD, dispones de los derechos de acceso, rectificación, supresión y oposición. Como este sitio no conserva ningún dato sobre ti, en la práctica no hay nada que corregir ni eliminar. Si tienes cualquier pregunta, abre una incidencia en el repositorio de GitHub del proyecto.",
+                "De acuerdo con el RGPD, tienes derecho de acceso, rectificación, supresión y oposición. Como no conservamos ningún dato sobre ti, en la práctica no hay nada que corregir ni borrar por nuestra parte; lo que está en tu iPhone se borra desde la aplicación. Para cualquier pregunta, abre una incidencia en el repositorio de GitHub del proyecto.",
             ),
             (
                 "Cambios en esta política",
-                "Esta página se actualizará si el sitio evoluciona, en especial con el lanzamiento de la aplicación. La fecha de la última actualización figura en la parte superior de la página.",
+                "Esta página se actualizará si el sitio o la aplicación cambian. La fecha de la última actualización figura al principio de la página.",
             ),
         ],
     },

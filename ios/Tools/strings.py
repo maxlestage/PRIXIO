@@ -194,6 +194,7 @@ T = [
     ("privacyDevice", "Les modèles lisent vos recherches sur votre iPhone", "The models read your searches on your iPhone", "Los modelos leen tus búsquedas en tu iPhone"),
     ("privacyNone", "Aucun compte, aucun traceur, aucune publicité", "No account, no tracker, no ads", "Sin cuenta, sin rastreadores, sin publicidad"),
     ("website", "Site web de PRIXIO", "PRIXIO website", "Sitio web de PRIXIO"),
+    ("privacyPolicy", "Politique de confidentialité", "Privacy policy", "Política de privacidad"),
     ("credits", "Crédits", "Credits", "Créditos"),
     ("creditsBy", "Conçu et développé par", "Designed and developed by", "Diseñado y desarrollado por"),
     ("creditsSwift", "Application écrite en Swift", "App written in Swift", "Aplicación escrita en Swift"),

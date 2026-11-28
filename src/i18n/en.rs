@@ -436,7 +436,7 @@ pub static EN: Texts = Texts {
         "Say when an offer is sponsored",
         "Separate commercial recommendations from neutral results",
     ],
-    trust_note: "Not every merchant opens up its prices: PRIXIO relies only on authorized sources (APIs, partner feeds, affiliate programs) and shows the real coverage of its comparisons.",
+    trust_note: "No price is made up: PRIXIO reads prices on the stores' public pages when you search, confirms them on the product's page, adds Open Prices and the prices you note, and dates each one. New and refurbished never mix, and no price older than six months is shown.",
 
     pricing: Section {
         label: "Plans",
@@ -512,11 +512,11 @@ pub static EN: Texts = Texts {
         ),
         (
             "Which merchants are compared?",
-            "PRIXIO aims to cover as many online stores and retailers as possible. Integrations depend on the access each merchant allows: the real coverage will always be shown in the app.",
+            "The major French online stores: specialists (Fnac, Darty, Boulanger, LDLC…), general stores (Amazon, Cdiscount, E.Leclerc, Auchan…), brand stores and refurbished stores. Some refuse to be read automatically: the app says so, and their price stays to be seen by opening the store.",
         ),
         (
             "Where do the prices come from?",
-            "From authorized sources only: APIs, partner feeds and affiliate programs. Every price comes with the date it was checked.",
+            "From the stores' pages, read on your iPhone when you search and then confirmed on the product's page; from Open Prices, the open database of prices seen in stores; and from the prices you note. Every price carries its date. The PRIXIO server, which completes the reading, follows each site's robots.txt file.",
         ),
         (
             "How does PRIXIO make money?",
@@ -573,35 +573,43 @@ pub static EN: Texts = Texts {
     ],
     footer_badges: ["No cookies", "No trackers", "Offline", "100% Rust"],
 
-    legal_updated: "Last updated: November 27, 2026",
+    legal_updated: "Last updated: November 28, 2026",
     legal_back: "Back to home",
     privacy: Legal {
         title: "Privacy policy",
-        intro: "This page explains what data this presentation site processes: almost none. The PRIXIO app will have its own policy, published here before its release.",
+        intro: "This page explains what data this website and the PRIXIO iPhone app process: as little as possible, and nothing that identifies you.",
         sections: &[
             (
-                "No account, no forms",
-                "This site offers no sign-up and no forms. You do not send us any personal data by visiting it.",
+                "No account, no form",
+                "Neither the website nor the app asks for an account, an email address or a phone number. You send us no personal data by using them.",
             ),
             (
                 "No cookies, no trackers",
-                "The site sets no cookies and includes no analytics tools, no advertising and no social media content. Fonts and images come from the site itself: no request is sent to a third party.",
+                "The website sets no cookies and includes no analytics, no ads and no social media content. The app contains no ads, no analytics and no trackers, and does not track you across other apps.",
             ),
             (
-                "Storage on your device",
-                "To work offline, the site saves its own pages and files in your browser's cache (service worker). These files stay on your device; you can delete them at any time in your browser settings.",
+                "What stays on your iPhone",
+                "Your favorites, the prices you note, your alerts, your recent searches and your settings are stored on your iPhone only; we have no copy of them. The models that read your searches run on the iPhone. You can erase everything in Settings, under Data. The website keeps its own pages in your browser's cache to work offline.",
             ),
             (
-                "The host's technical logs",
-                "As with any website, the hosting provider's servers process your IP address and technical information (browser, page requested) for as long as it takes to respond to you and keep the service secure. We do not use these logs to identify you.",
+                "What leaves your iPhone",
+                "To find prices, the text of your search (the product and its variant, for example “iPhone 17 Pro Max 256 GB”) is sent to Open Prices (prices.openfoodfacts.org), the open database of prices seen in stores, and to the PRIXIO server, which reads for you the stores that allow it. No identifier, location or contact goes with it. You can turn both off in Settings, under Live prices.",
+            ),
+            (
+                "The stores",
+                "To read their prices, the app opens the stores' search page and the product's page on your iPhone, as your browser would: the store receives that request and your connection's IP address. These pages, read in the background, open in private browsing: their cookies are forgotten right away. A store you open yourself is shown as in a browser and applies its own privacy policy.",
+            ),
+            (
+                "Hosting provider's technical logs",
+                "Like any online service, the hosting providers' servers (GitHub Pages for the website, Heroku for the PRIXIO server) process your IP address and the page requested, which contains your search when the app asks the server, for as long as it takes to answer and keep the service secure. These logs are deleted after a few days; we do not use them to identify you or to build a profile.",
             ),
             (
                 "Your rights",
-                "Under the GDPR, you have the rights of access, rectification, erasure and objection. Since this site keeps no data about you, in practice there is nothing to correct or delete. For any question, open an issue on the project's GitHub repository.",
+                "Under the GDPR, you have the rights of access, rectification, erasure and objection. Since we keep no data about you, there is in practice nothing to correct or delete on our side; what is on your iPhone is erased from the app. For any question, open an issue on the project's GitHub repository.",
             ),
             (
                 "Changes to this policy",
-                "This page will be updated if the site changes, in particular when the app is released. The date of the last update appears at the top of the page.",
+                "This page will be updated if the website or the app changes. The date of the last update is shown at the top of the page.",
             ),
         ],
     },

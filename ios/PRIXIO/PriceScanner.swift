@@ -50,6 +50,8 @@ enum Offscreen {
 
     static func webView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        // As a private window: the stores' cookies and storage are forgotten with the view.
+        configuration.websiteDataStore = .nonPersistent()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         if let rules { configuration.userContentController.add(rules) }
         let view = WKWebView(frame: CGRect(x: -2000, y: 0, width: 390, height: 844), configuration: configuration)

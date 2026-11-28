@@ -98,6 +98,8 @@ jobs:
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive
+          # Apple refuses an app without its privacy manifest.
+          test -f "$RUNNER_TEMP/PRIXIO.xcarchive/Products/Applications/PRIXIO.app/PrivacyInfo.xcprivacy"
       - name: Upload to App Store Connect
         run: |
           set -euo pipefail

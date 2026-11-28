@@ -17,7 +17,7 @@ settings:
   base:
     DEVELOPMENT_TEAM: 2FW8T4UX4L
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "1.8.0"
+    MARKETING_VERSION: "1.9.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
@@ -26,6 +26,10 @@ targets:
     platform: iOS
     sources:
       - path: PRIXIO
+        excludes: [PrivacyInfo.xcprivacy]
+      # What the app tells Apple about privacy: in the app, as a resource.
+      - path: PRIXIO/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: PrixioCore
     scheme: {}

@@ -139,9 +139,15 @@ struct SettingsView: View {
                     } icon: {
                         Image(systemName: "eye.slash.fill").foregroundStyle(Theme.accent)
                     }
-                    if let site = URL(string: "https://prixio-99b2e6292fa0.herokuapp.com/") {
+                    // On GitHub Pages: always up.
+                    if let site = URL(string: "https://maxlestage.github.io/PRIXIO/\(Language.current.code)/") {
                         Link(destination: site) {
                             Label(t.website, systemImage: "safari.fill")
+                        }
+                    }
+                    if let policy = URL(string: "https://maxlestage.github.io/PRIXIO/\(Language.current.code)/privacy/") {
+                        Link(destination: policy) {
+                            Label(t.privacyPolicy, systemImage: "hand.raised.fill")
                         }
                     }
                 } header: {

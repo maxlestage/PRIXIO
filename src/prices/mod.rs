@@ -14,10 +14,13 @@
 //!   that was listed there, on the stores' own sites; it keeps each answer half an
 //!   hour, asks a store for one page at a time, two seconds apart, and explores
 //!   nothing on its own: it is not a crawler of the stores' catalogs;
+//! - it follows each site's `robots.txt` ([`robots`]): a page the site keeps from
+//!   automated readers is not asked for;
 //! - a store that says no (403, 429, a "are you a robot?" page) is left alone for six
 //!   hours: nothing here goes around a refusal.
 
 pub mod extract;
+pub mod robots;
 pub mod stores;
 
 use std::collections::HashMap;
@@ -49,6 +52,10 @@ const PER_MINUTE: u32 = 90;
 pub const MAX_PAGES: usize = 10;
 const MAX_KEPT: usize = 600;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
+/// How long a site's `robots.txt` is kept (RFC 9309: a day at most).
+const ROBOTS_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long a site whose `robots.txt` could not be read is left alone.
+const ROBOTS_RETRY: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -62,6 +69,8 @@ pub enum Status {
     Error,
     /// Too many pages asked for now: later.
     Busy,
+    /// The site's `robots.txt` keeps this page from automated readers.
+    Excluded,
 }
 
 impl Status {
@@ -72,6 +81,7 @@ impl Status {
             Status::Refused => "refused",
             Status::Error => "error",
             Status::Busy => "busy",
+            Status::Excluded => "excluded",
         }
     }
 }
@@ -109,6 +119,8 @@ pub struct Prices {
     doors: HashMap<&'static str, tokio::sync::Mutex<Option<Instant>>>,
     together: Semaphore,
     minute: Mutex<(Instant, u32)>,
+    /// The `robots.txt` of each site, and until when it is kept.
+    robots: Mutex<HashMap<String, (Instant, Arc<robots::Rules>)>>,
 }
 
 /// A request as it is kept: lower case, one space between words, 120 characters.
@@ -140,6 +152,7 @@ impl Prices {
                 .collect(),
             together: Semaphore::new(4),
             minute: Mutex::new((Instant::now(), 0)),
+            robots: Mutex::new(HashMap::new()),
         }
     }
 
@@ -171,6 +184,54 @@ impl Prices {
             .is_some_and(|since| since.elapsed() < LEFT_ALONE)
     }
 
+    /// The rules of the site of `url`, read once a day.
+    async fn rules(&self, url: &str) -> Arc<robots::Rules> {
+        let Some((scheme, rest)) = url.split_once("://") else {
+            return Arc::new(robots::Rules::closed());
+        };
+        let host = rest
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let known = {
+            let robots = self.robots.lock().expect("the robots.txt kept");
+            robots
+                .get(&host)
+                .filter(|(until, _)| Instant::now() < *until)
+                .map(|(_, rules)| rules.clone())
+        };
+        if let Some(rules) = known {
+            return rules;
+        }
+        let response = self
+            .client
+            .get(format!("{scheme}://{host}/robots.txt"))
+            .send()
+            .await;
+        let (rules, kept) = match response {
+            Ok(response) if response.status().is_success() => match response.text().await {
+                Ok(text) => (
+                    robots::Rules::parse(&text.chars().take(512 * 1024).collect::<String>()),
+                    ROBOTS_KEPT,
+                ),
+                Err(_) => (robots::Rules::closed(), ROBOTS_RETRY),
+            },
+            // No file: everything is allowed. An error of the site: nothing for now.
+            Ok(response) if response.status().is_client_error() => {
+                (robots::Rules::open(), ROBOTS_KEPT)
+            }
+            _ => (robots::Rules::closed(), ROBOTS_RETRY),
+        };
+        let rules = Arc::new(rules);
+        let mut robots = self.robots.lock().expect("the robots.txt kept");
+        if robots.len() >= MAX_KEPT {
+            robots.clear();
+        }
+        robots.insert(host, (Instant::now() + kept, rules.clone()));
+        rules
+    }
+
     /// Asks `store` for one page, two seconds after the page asked of it before.
     async fn page_of(
         &self,
@@ -178,6 +239,9 @@ impl Prices {
         url: &str,
         door: &mut Option<Instant>,
     ) -> Fetched {
+        if !self.rules(url).await.allows(&robots::path_of(url)) {
+            return Err(Status::Excluded);
+        }
         if !self.allowed() {
             return Err(Status::Busy);
         }
