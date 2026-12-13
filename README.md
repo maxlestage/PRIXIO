@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://prixio-99b2e6292fa0.herokuapp.com/icons/icon-192.png" width="96" height="96" alt="PRIXIO"/>
+<img src="https://prixio-0y2e.onrender.com/icons/icon-192.png" width="96" height="96" alt="PRIXIO"/>
 
 # PRIXIO
 
@@ -8,7 +8,7 @@
 
 Le site de présentation de PRIXIO, le comparateur de prix intelligent pour iPhone.
 
-[Site (Heroku)](https://prixio-99b2e6292fa0.herokuapp.com/) · [Site (GitHub Pages)](https://maxlestage.github.io/PRIXIO/) · Français · English · Español
+[Site (Heroku)](https://prixio-0y2e.onrender.com/) · [Site (GitHub Pages)](https://maxlestage.github.io/PRIXIO/) · Français · English · Español
 
 [![CI](https://github.com/maxlestage/PRIXIO/actions/workflows/ci.yml/badge.svg)](https://github.com/maxlestage/PRIXIO/actions/workflows/ci.yml)
 [![GitHub Pages](https://github.com/maxlestage/PRIXIO/actions/workflows/pages.yml/badge.svg)](https://github.com/maxlestage/PRIXIO/actions/workflows/pages.yml)
@@ -93,7 +93,7 @@ BASE_PATH=/PRIXIO SITE_URL=https://maxlestage.github.io/PRIXIO cargo run --relea
 
 ### Heroku (buildpack emk/rust)
 
-L'application [`prixio`](https://prixio-99b2e6292fa0.herokuapp.com/) tourne sur la pile
+L'application [`prixio`](https://prixio-0y2e.onrender.com/) tourne sur la pile
 heroku-26 avec le buildpack [emk/rust](https://elements.heroku.com/buildpacks/emk/heroku-buildpack-rust) :
 [`RustConfig`](RustConfig) compile le serveur et le bundle WebAssembly, le
 [`Procfile`](Procfile) démarre le serveur.

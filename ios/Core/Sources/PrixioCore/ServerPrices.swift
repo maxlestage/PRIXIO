@@ -16,7 +16,7 @@ public struct ServerAnswer: Sendable {
 /// the stores that answer it, and the app keeps, with its models, the listing that is
 /// the product asked. It fills in for the stores the phone could not read.
 public struct ServerPrices: Sendable {
-    public static let site = "https://prixio-99b2e6292fa0.herokuapp.com"
+    public static let site = "https://prixio-0y2e.onrender.com"
 
     public init() {}
 

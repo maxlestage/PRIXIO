@@ -37,7 +37,7 @@ pub use stores::{STORES, Store};
 pub const AGENT: &str = concat!(
     "PRIXIO/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://prixio-99b2e6292fa0.herokuapp.com/)"
+    " (+https://prixio-0y2e.onrender.com/)"
 );
 
 /// How long what a store answered is kept.

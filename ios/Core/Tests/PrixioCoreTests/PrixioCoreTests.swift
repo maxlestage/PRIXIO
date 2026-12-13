@@ -562,7 +562,7 @@ final class PrixioCoreTests: XCTestCase {
         let url = try XCTUnwrap(ServerPrices.url(query: "café moulu 1+1", stores: ["ldlc", "leclerc"]))
         XCTAssertEqual(
             url.absoluteString,
-            "https://prixio-99b2e6292fa0.herokuapp.com/api/prices?q=caf%C3%A9%20moulu%201%2B1&stores=ldlc,leclerc&pages=3"
+            "https://prixio-0y2e.onrender.com/api/prices?q=caf%C3%A9%20moulu%201%2B1&stores=ldlc,leclerc&pages=3"
         )
         XCTAssertNil(ServerPrices.url(query: "x", stores: []))
 
